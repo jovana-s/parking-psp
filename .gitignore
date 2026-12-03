@@ -1,0 +1,32 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.log
+TestResults/
+publish/
+
+# Node
+node_modules/
+dist/
+.expo/
+npm-debug.log*
+
+# Tajne i lokalna konfiguracija
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+*.crt
+*.pem
+nginx/certs/
+appsettings.Local.json
+
+# Razno
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,56 @@
+name: parking
+
+services:
+  parking-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PARKING_DB_ROOT_PASSWORD:?Set PARKING_DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${PARKING_DB_NAME:-parking}
+      MYSQL_USER: ${PARKING_DB_USER:-parking_app}
+      MYSQL_PASSWORD: ${PARKING_DB_PASSWORD:?Set PARKING_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - parking-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - parking-net
+
+  parking-api:
+    build:
+      context: ./Parking.Api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=parking-db;Port=3306;Database=${PARKING_DB_NAME:-parking};User=${PARKING_DB_USER:-parking_app};Password=${PARKING_DB_PASSWORD};"
+    depends_on:
+      parking-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5101:8080"
+    networks:
+      - parking-net
+
+  parking-ui:
+    build:
+      context: ./parking-ui
+    restart: unless-stopped
+    depends_on:
+      - parking-api
+    ports:
+      - "127.0.0.1:3101:80"
+    networks:
+      - parking-net
+
+volumes:
+  parking-db-data:
+
+networks:
+  parking-net:
