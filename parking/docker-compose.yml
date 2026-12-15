@@ -24,7 +24,8 @@ services:
 
   parking-api:
     build:
-      context: ./Parking.Api
+      context: ./api
+      dockerfile: src/Parking.Api/Dockerfile
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Development
@@ -41,7 +42,7 @@ services:
 
   parking-ui:
     build:
-      context: ./parking-ui
+      context: ./ui
     restart: unless-stopped
     depends_on:
       - parking-api
