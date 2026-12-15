@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Parking.Api.Auth;
 using Parking.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +13,16 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddDbContext<ParkingDbContext>(options =>
     options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
+
+builder.Services
+    .AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+builder.Services.AddSingleton<ITokenService, TokenService>();
 
 builder.Services.AddOpenApi();
 

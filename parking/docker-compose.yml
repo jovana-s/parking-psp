@@ -30,6 +30,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=parking-db;Port=3306;Database=${PARKING_DB_NAME:-parking};User=${PARKING_DB_USER:-parking_app};Password=${PARKING_DB_PASSWORD};"
+      Jwt__Secret: "${PARKING_JWT_SECRET:?Set PARKING_JWT_SECRET in .env}"
     depends_on:
       parking-db:
         condition: service_healthy
