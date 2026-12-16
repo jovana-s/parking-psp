@@ -1,113 +1,104 @@
-# Dizajn sistema
+# System design
 
-## Pregled
-
-![Arhitektura sistema](../diagrams/system-architecture.svg)
-
-Isti dijagram u Mermaid formatu (uređuje se kao tekst):
+## Overview
 
 ```mermaid
 flowchart TB
-    browser[Browser korisnika]
-    phone[Mobilna aplikacija banke - Expo]
-    nginx[nginx: TLS, load balancer, rutiranje]
+    browser[User's browser]
+    phone[Bank mobile app - Expo]
+    nginx[nginx: TLS, routing; TLS passthrough for the bank]
 
-    subgraph PARKING[Parking sistem - prodavac]
+    subgraph PARKING[Parking system - merchant]
         pui[Parking UI - React]
         papi[Parking API + scheduler]
         pdb[(Parking DB - MySQL)]
         pui --> papi --> pdb
     end
 
-    subgraph PSP[PSP - posrednik]
-        sui[PSP UI - izbor placanja, admin]
-        s1[PSP API instanca 1]
-        s2[PSP API instanca 2]
+    subgraph PSP[PSP - intermediary]
+        sapi[PSP API + pages]
         sdb[(PSP DB - MySQL)]
-        sui --> s1
-        s1 --> sdb
-        s2 --> sdb
+        sapi --> sdb
     end
 
-    subgraph BANK[Banka - simulator]
-        bui[Bank UI - kartica, QR kod]
-        bapi[Bank API]
+    subgraph BANK[Bank - simulator]
+        bapi[Bank API + pages: card form, QR code]
         bdb[(Bank DB - MySQL)]
-        bui --> bapi --> bdb
+        bapi --> bdb
     end
 
     mail[Mailpit - SMTP]
-    fx[Kursna lista - eksterni API]
+    fx[Exchange rates - external API]
 
     browser --> nginx
     phone --> nginx
     nginx --> PARKING
     nginx --> PSP
     nginx --> BANK
-    PARKING -->|zahtevi| PSP
+    PARKING -->|requests| PSP
     PSP -.->|webhook| PARKING
-    PSP -->|zahtevi| BANK
+    PSP -->|requests| BANK
     BANK -.->|callback| PSP
     PARKING --> mail
     BANK --> fx
 ```
 
-Puna linija je zahtev, isprekidana je webhook ili callback.
+A solid line is a request, a dashed line is a webhook or a callback. Arrows between the systems show who calls whom: physically, every such call goes through nginx to the host name of the target system.
 
-## Komponente
+## Components
 
-| Komponenta | Tehnologija | Odgovornost |
+| Component | Technology | Responsibility |
 |---|---|---|
-| Parking UI | React + Vite | Zone, vozila, pokretanje sesije, pregled aktivnih sesija, istorija |
-| Parking API | .NET 10 | Pravila zona, obračun cene, nalozi, sesije, produženja, prijem webhook-a, scheduler obaveštenja |
-| PSP UI | React + Vite | Izbor načina plaćanja, stranica statusa, minimalan admin (klijenti, metode plaćanja) |
-| PSP API (2 instance) | .NET 10 | Klijenti i API ključevi, transakcije, plugin za metode plaćanja, outbox webhook-ova, provera statusa kod banke, refundacije |
-| Bank UI | React + Vite | Kartična forma i prikaz QR koda |
-| Bank API | .NET 10 | Računi, kartice, jednokratni payment URL, rezervacija sredstava, IPS QR generator i validator, konverzija u RSD, callback ka PSP-u |
-| Mobilna aplikacija | Expo (React Native) | Prijava klijenta banke, skeniranje QR koda kamerom, plaćanje sa računa ulogovanog korisnika |
-| nginx | nginx | TLS, rutiranje po hostu, load balancing PSP instanci, failover |
-| Mailpit | Mailpit | SMTP server za demonstraciju email obaveštenja |
-| Kursna lista | Eksterni API | Kurs za konverziju u RSD (keširan u bazi banke) |
+| Parking UI | React + Vite | Web application adapted to phones: zones, vehicles, starting a session, active sessions, history |
+| Parking API | .NET 10 | Zone rules, price calculation, orders, sessions, extensions, webhook reception, notification scheduler |
+| PSP API | .NET 10 | Server-rendered pages (payment method choice, waiting page), clients and API keys, transactions, payment method plug-ins, webhook outbox, status check with the bank, refunds |
+| Bank API | .NET 10 | Server-rendered pages (card form, QR code display), accounts, cards, single-use payment URL, reservation of funds, IPS QR generator and validator, conversion to RSD, callback to the PSP |
+| Mobile app | Expo (React Native) | Bank customer login, QR code scanning with the camera, payment from the logged-in user's account |
+| nginx | nginx | Routing by host. Terminates and re-encrypts TLS for Parking and the PSP, passes TLS through unopened for the bank |
+| Mailpit | Mailpit | SMTP server for demonstrating email notifications |
+| Exchange rates | External API | Rate for conversion to RSD (cached in the bank database) |
 
-## Komunikacija
+## Communication
 
-| Od | Ka | Poruka | Zaštita |
+| From | To | Message | Protection |
 |---|---|---|---|
-| Parking | PSP | Inicijalizacija transakcije, provera statusa, refundacija | HTTPS, API ključ, HMAC potpis, `Idempotency-Key` |
-| PSP | Parking | Webhook o statusu (kroz outbox, uz retry) | HTTPS, HMAC potpis |
-| PSP | Banka | Init plaćanja (PAYMENT_URL i PAYMENT_ID), provera statusa po STAN-u | HTTPS, HMAC potpis |
-| Banka | PSP | Callback o statusu (STAN, GLOBAL_TRANSACTION_ID, ACQUIRER_TIMESTAMP) | HTTPS, HMAC potpis |
-| Mobilna app | Banka | Prijava, čitanje QR podataka, potvrda plaćanja | HTTPS, JWT |
-| Parking | Mailpit | Email obaveštenja o isteku | SMTP |
-| Banka | Kursna lista | Dohvat kursa | HTTPS |
+| Parking | PSP | Transaction initialization, status check, refund | HTTPS, HMAC signature with the client's key (`MERCHANT_ID`, `key_id`), `Idempotency-Key` |
+| PSP | Parking | Status webhook (through an outbox, with retries) | HTTPS, HMAC signature |
+| PSP | Bank | Payment init (PAYMENT_URL and PAYMENT_ID), status check by MERCHANT_ID + STAN + PSP_TIMESTAMP, refund | HTTPS, HMAC signature with the PSP's key (PSP ID, `key_id`) |
+| Bank | PSP | Status callback (STAN, GLOBAL_TRANSACTION_ID, ACQUIRER_TIMESTAMP) | HTTPS, HMAC signature |
+| Mobile app | Bank | Login, reading QR data, payment confirmation | HTTPS, JWT |
+| Parking | Mailpit | Expiry notification emails | SMTP |
+| Bank | Exchange rates | Fetching the rate | HTTPS |
 
-Svaki sistem je zaseban origin (npr. `parking.localhost`, `psp.localhost`, `bank.localhost`), sa sopstvenom bazom. Sistemi komuniciraju isključivo preko API-ja (loosely coupled).
+The secret itself is never sent: the HMAC signature takes the role of the `MERCHANT_PASSWORD / API_KEY` parameter from the specification.
 
-## Principi
+Each system is a separate origin (e.g. `parking.localhost`, `psp.localhost`, `bank.localhost`) with its own database. The systems communicate only through APIs (loosely coupled).
 
-- **Stateless PSP instance.** Sve stanje je u bazi. Dve instance rade iza nginx-a, a ispad jedne se prekriva (`proxy_next_upstream`).
-- **Pozadinski poslovi bez dupliranja.** Outbox webhook-ova, provera statusa i istek transakcija uzimaju posao preko `SELECT ... FOR UPDATE SKIP LOCKED`, pa dve instance ne obrađuju isti zapis.
-- **Šifrovan saobraćaj do samog servisa.** TLS ne staje na nginx-u, već se nastavlja do servisa. Time nema nešifrovanog saobraćaja ni kad su servisi na različitim čvorovima.
-- **Kartični podaci samo u banci.** Parking i PSP nikad ne vide PAN i CVV.
-- **Plugin za metode plaćanja.** PSP ima interfejs metode plaćanja. Kartica i QR su dva plugina, a novi se dodaje bez izmene jezgra.
+## Principles
 
-## Raspodela po čvorovima
+- **Stateless PSP.** All state is in the database, so another PSP instance can be added behind nginx without changing the code.
+- **Background jobs without duplication.** The webhook outbox, status checks and transaction expiry take work through `SELECT ... FOR UPDATE SKIP LOCKED`, so a record is never processed twice at the same time, even if another instance is added.
+- **Encrypted traffic all the way to the service.** For Parking and the PSP, nginx terminates TLS and opens a new TLS connection to the service, so there is no unencrypted traffic even when the services are on different nodes.
+- **Card data only in the bank.** Parking and the PSP never see the PAN and CVV. Neither does nginx: traffic for the bank is forwarded by host name (SNI) without decryption, and TLS ends in the bank itself.
+- **Payment method plug-ins.** The PSP has a payment method interface. Card and QR are two plug-ins, and a new one is added without changing the core.
 
-Specifikacija traži da se sistem pokrene na minimum 2 računara ili u cloud-u. Plan:
+## Distribution across nodes
 
-| Čvor | Sadržaj |
+The specification requires the system to run on at least 2 computers or in the cloud. Plan:
+
+| Node | Content |
 |---|---|
-| Čvor A | nginx, parking (UI, API, DB), banka (UI, API, DB), PSP instanca 1, PSP DB |
-| Čvor B | PSP instanca 2 (i po potrebi Mailpit) |
+| Node A | nginx, parking (UI, API, DB), Mailpit |
+| Node B | PSP (API, DB), bank (API, DB) |
 
-Za razvoj se sve pokreće jednim Docker Compose fajlom na jednom računaru. Za demonstraciju se Compose deli u dva fajla, po jedan za svaki čvor (drugi računar ili jeftin cloud VM).
+For development everything runs from a single Docker Compose file on one computer. For the demonstration, Compose is split into two files, one per node (a second computer or an inexpensive cloud VM).
 
-## Poznata ograničenja
+## Known limitations
 
-- nginx i baze (po jedna instanca) su jedinstvene tačke otkaza. Replikacija baza i redundantan nginx nisu u obimu rada.
-- Visoka dostupnost se odnosi na sloj PSP aplikacije, odnosno na ispad jedne instance.
+- Every component runs as a single instance, so each of them is a single point of failure. High availability and database replication are out of scope.
 
-## Otvorena pitanja
+## Open questions
 
-- Da li dva Docker čvora na jednoj mašini ispunjavaju zahtev "2 računara", ili profesor traži fizički odvojene mašine ili cloud (vidi `decisions.md`).
-- HTTPS za mobilnu aplikaciju na lokalnoj mreži: mkcert CA instaliran na telefon ili tunel.
+- With TLS passthrough the bank sees the address of nginx instead of the driver's. Limiting attempts by IP address in the bank requires the PROXY protocol or another way of passing the original address.
+- Whether two Docker nodes on one machine satisfy the "2 computers" requirement, or the professor expects physically separate machines or the cloud.
+- HTTPS for the mobile app on the local network: an mkcert CA installed on the phone, or a tunnel.

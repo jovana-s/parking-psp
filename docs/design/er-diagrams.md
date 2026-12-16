@@ -1,30 +1,25 @@
-# Model podataka: ER dijagrami
+# Data model: ER diagrams
 
-Tri sistema imaju tri odvojene MySQL baze. Veze između baza su logičke (pamte se ID-jevi, ali nema stranih ključeva preko baza), a svaki sistem svoju bazu menja samo sam.
+The three systems have three separate MySQL databases. Relations between databases are logical (IDs are stored, but there are no foreign keys across databases), and each system changes only its own database.
 
-Slike (`docs/diagrams/er-*.svg` i `.png`) generiše skripta `scripts/er_to_graphviz.py` iz Mermaid blokova ispod. Posle izmene modela pokreni je ponovo (potreban je Graphviz).
+General conventions: IDs are UUIDs, times are in UTC, amounts are `decimal(18,2)` with a mandatory currency. `PK` is a primary key, `FK` a foreign key, `UK` a unique key. The comment `UK with ...` means a composite unique index.
 
-Opšte konvencije: ID-jevi su UUID, vremena su u UTC, iznosi su `decimal(18,2)` uz obaveznu valutu. `PK` je primarni ključ, `FK` strani ključ, `UK` jedinstveni ključ. Komentar `UK sa ...` znači složeni jedinstveni indeks.
-
-## Parking baza
-
-![ER dijagram: Parking baza](../diagrams/er-parking.svg)
-
-Mermaid izvor (iz njega se generiše slika):
+## Parking database
 
 ```mermaid
 erDiagram
-    users ||--o{ vehicles : "poseduje"
-    users ||--o{ parking_sessions : "pokreće"
-    users ||--|| notification_settings : "podešava"
-    vehicles ||--o{ parking_sessions : "parkirano"
-    zones ||--o{ parking_sessions : "u zoni"
-    zones ||--|| zone_rules : "pravila"
-    zones ||--o{ tariffs : "cenovnik"
-    parking_sessions ||--o{ parking_orders : "plaćeno nalogom"
-    parking_sessions ||--o{ session_extensions : "produženja"
-    parking_orders ||--o| session_extensions : "za produženje"
-    parking_sessions ||--o| scheduled_notifications : "obaveštenje"
+    users ||--o{ vehicles : "owns"
+    users ||--o{ parking_sessions : "starts"
+    users ||--|| notification_settings : "configures"
+    vehicles ||--o{ parking_sessions : "parked"
+    zones ||--o{ parking_sessions : "in zone"
+    zones ||--|| zone_rules : "rules"
+    zones ||--o{ tariffs : "price list"
+    parking_sessions ||--o{ parking_orders : "paid by order"
+    parking_sessions ||--o{ session_extensions : "extensions"
+    parking_orders ||--o| session_extensions : "for extension"
+    parking_sessions ||--o| scheduled_notifications : "notification"
+    parking_sessions ||--o{ status_history : "history"
 
     users {
         uuid id PK
@@ -36,25 +31,26 @@ erDiagram
     vehicles {
         uuid id PK
         uuid user_id FK
-        string plate "UK sa user_id"
+        string plate "UK with user_id"
         string label
     }
     zones {
         uuid id PK
         string code UK
         string name
-        string kind "ZONE ili LOCATION"
+        string kind "ZONE or LOCATION"
         string currency
+        string time_zone_id "billing times are local"
         bool is_active
     }
     zone_rules {
         uuid zone_id PK, FK
         int min_minutes
         int max_minutes
-        int step_minutes "dozvoljeni intervali"
+        int step_minutes "allowed steps"
         time billing_start
         time billing_end
-        string billing_days
+        int billing_days "day-of-week mask"
         bool extension_allowed
         int max_extensions
         int max_extension_minutes
@@ -62,7 +58,7 @@ erDiagram
     tariffs {
         uuid id PK
         uuid zone_id FK
-        string days
+        int days "day-of-week mask"
         time time_from
         time time_to
         decimal price
@@ -76,26 +72,31 @@ erDiagram
         uuid zone_id FK
         string status "PENDING, ACTIVE, EXPIRED, CANCELLED"
         datetime starts_at
-        datetime ends_at "trenutni istek"
+        datetime ends_at "current expiry"
         int extensions_count
         int version "optimistic lock"
-        uuid open_vehicle_key UK "generisana kolona, jedna otvorena sesija po vozilu"
+        uuid open_vehicle_key UK "generated column, one open session per vehicle"
+        datetime created_at
     }
     parking_orders {
         uuid id PK
         string merchant_order_id UK
         uuid session_id FK
-        string order_type "NEW ili EXTENSION"
-        decimal amount "snapshot cene"
+        string order_type "NEW or EXTENSION"
+        decimal amount "price snapshot"
         string currency
         int duration_minutes
         string status "PENDING_PAYMENT, PAID, FAILED, EXPIRED"
         string idempotency_key UK
-        string psp_transaction_id UK "logička veza ka PSP-u"
-        string global_transaction_id
-        datetime expires_at
-        datetime paid_at
-        string refund_status
+        string psp_transaction_id UK "logical link to the PSP"
+        string payment_url "returned again on a repeated click"
+        string global_transaction_id "null until confirmed"
+        datetime expires_at "payment deadline"
+        datetime paid_at "ACQUIRER_TIMESTAMP"
+        datetime next_check_at "for status checks"
+        string refund_status "NONE, REQUESTED, COMPLETED, FAILED"
+        string refund_idempotency_key UK "null until requested, new for each attempt"
+        datetime created_at
     }
     session_extensions {
         uuid id PK
@@ -107,11 +108,11 @@ erDiagram
         string status "PENDING, APPLIED, REJECTED, REFUNDED"
         datetime initiated_at
         datetime resolved_at
-        uuid pending_session_key UK "generisana kolona, jedno PENDING produženje po sesiji"
+        uuid pending_session_key UK "generated column, one PENDING extension per session"
     }
     notification_settings {
         uuid user_id PK, FK
-        int minutes_before "podrazumevano 5"
+        int minutes_before "default 5"
         bool email_enabled
         bool in_app_enabled
     }
@@ -127,47 +128,44 @@ erDiagram
     }
     inbox_events {
         uuid id PK
-        string event_id UK "ID događaja iz PSP-a"
+        string event_id UK "event ID from the PSP"
+        string merchant_order_id "finds the order"
         string psp_transaction_id
         string event_type
         datetime received_at
         datetime processed_at
     }
-    audit_log {
+    status_history {
         bigint id PK
-        datetime occurred_at
-        string actor
-        string action
-        string entity
+        uuid session_id FK
+        string entity_type "ORDER, SESSION, EXTENSION, REFUND"
+        uuid entity_id
+        string from_status
+        string to_status
+        string source "PSP_WEBHOOK, STATUS_CHECK, SYSTEM, USER"
         string details
-        string prev_hash
-        string hash
+        datetime occurred_at
     }
 ```
 
-## PSP baza
-
-![ER dijagram: PSP baza](../diagrams/er-psp.svg)
-
-Mermaid izvor (iz njega se generiše slika):
+## PSP database
 
 ```mermaid
 erDiagram
-    clients ||--o{ portal_users : "ima"
-    clients ||--o{ client_api_keys : "izdati ključevi"
-    clients ||--o{ client_payment_methods : "pretplata"
-    payment_methods ||--o{ client_payment_methods : "nudi se"
-    clients ||--o{ transactions : "kreira"
-    payment_methods ||--o{ transactions : "plaćeno metodom"
-    transactions ||--o{ transaction_events : "istorija"
-    transactions ||--o{ bank_requests : "šalje"
-    transactions ||--o{ webhook_outbox : "obaveštava"
-    transactions ||--o{ refunds : "refundirano"
-    clients ||--o{ idempotency_keys : "šalje"
+    clients ||--o{ client_api_keys : "issued keys"
+    clients ||--o{ client_payment_methods : "subscription"
+    payment_methods ||--o{ client_payment_methods : "offered"
+    clients ||--o{ transactions : "creates"
+    payment_methods |o--o{ transactions : "paid by method"
+    transactions ||--o{ transaction_events : "history"
+    transactions ||--o| bank_requests : "sends"
+    transactions ||--o{ webhook_outbox : "notifies"
+    transactions ||--o{ refunds : "refunded"
+    clients ||--o{ idempotency_keys : "sends"
 
     clients {
         uuid id PK
-        string merchant_id UK "javni ID prodavca"
+        string merchant_id UK "merchant's public ID"
         string name
         string status
         string success_url
@@ -176,24 +174,13 @@ erDiagram
         string webhook_url
         string webhook_secret_enc "AES-GCM"
     }
-    portal_users {
-        uuid id PK
-        uuid client_id FK "null za super admina"
-        string email UK
-        string password_hash
-        string role "SUPER_ADMIN ili CLIENT"
-        bool must_change_password
-        string mfa_secret_enc
-        bool mfa_enabled
-        int failed_attempts
-        datetime locked_until
-    }
     client_api_keys {
         uuid id PK
         uuid client_id FK
-        string key_prefix UK
-        string key_hash "čuva se samo hash"
-        string status
+        string key_id UK "sent in X-Key-Id"
+        string secret_enc "AES-GCM, needed to verify HMAC"
+        string status "ACTIVE or REVOKED"
+        datetime created_at
         datetime expires_at
         datetime last_used_at
     }
@@ -207,25 +194,25 @@ erDiagram
     client_payment_methods {
         uuid client_id PK, FK
         uuid payment_method_id PK, FK
-        bool active "uvek bar jedna aktivna"
-        string config_enc "šifrovana konfiguracija"
+        bool active "at least one always active"
+        string config_enc "encrypted configuration"
         datetime subscribed_at
     }
     transactions {
         uuid id PK
         uuid client_id FK
-        string merchant_order_id "UK sa client_id"
-        uuid payment_method_id FK
+        string merchant_order_id "UK with client_id"
+        uuid payment_method_id FK "null until chosen, then locked"
         decimal amount
         string currency
-        string amount_hmac "potpis iznosa"
+        string amount_hmac "amount signature"
         string status "INITIATED, AWAITING_PAYMENT, SUCCESS, FAILED, EXPIRED, ERROR, REFUND_PENDING, REFUNDED"
         datetime merchant_timestamp
         datetime psp_timestamp
-        string global_transaction_id UK
+        string global_transaction_id UK "null until confirmed"
         datetime acquirer_timestamp
-        datetime expires_at
-        datetime next_check_at "za proveru statusa"
+        datetime expires_at "payment deadline"
+        datetime next_check_at "for status checks"
         int version
     }
     transaction_events {
@@ -239,9 +226,9 @@ erDiagram
     }
     bank_requests {
         uuid id PK
-        uuid transaction_id FK
+        uuid transaction_id FK, UK "one bank payment per transaction"
         string bank_merchant_id
-        string stan "UK sa bank_merchant_id i psp_timestamp"
+        string stan "UK with bank_merchant_id and psp_timestamp"
         datetime psp_timestamp
         string bank_payment_id
         string payment_url
@@ -275,7 +262,7 @@ erDiagram
     idempotency_keys {
         uuid id PK
         uuid client_id FK
-        string idem_key "UK sa client_id"
+        string idem_key "UK with client_id"
         string request_hash
         int response_status
         string response_body
@@ -294,28 +281,57 @@ erDiagram
     }
 ```
 
-## Banka baza
-
-![ER dijagram: Banka baza](../diagrams/er-bank.svg)
-
-Mermaid izvor (iz njega se generiše slika):
+## Bank database
 
 ```mermaid
 erDiagram
-    customers ||--o{ accounts : "poseduje"
-    accounts ||--o{ cards : "ima"
-    merchants ||--|| accounts : "prima uplate na"
-    merchants ||--o{ payment_requests : "prima zahteve"
-    payment_requests ||--o| bank_transactions : "rezultat"
-    payment_requests ||--o| qr_payments : "QR za zahtev"
-    accounts ||--o{ bank_transactions : "platilac"
-    cards |o--o{ bank_transactions : "korišćena kartica"
-    bank_transactions ||--|| holds : "rezerviše"
-    accounts ||--o{ holds : "rezervacije"
-    bank_transactions ||--o| refunds : "poništeno"
-    exchange_rates ||--o{ qr_payments : "konverzija"
-    customers |o--o{ qr_payments : "platio"
+    psp_clients ||--o{ psp_client_keys : "issued keys"
+    psp_clients ||--o{ merchants : "represents"
+    customers |o--o{ accounts : "owns"
+    accounts ||--o{ cards : "has"
+    merchants |o--|| accounts : "receives payments on"
+    merchants ||--o{ payment_requests : "receives requests"
+    payment_requests ||--o| bank_transactions : "result"
+    payment_requests ||--o| qr_payments : "QR for request"
+    accounts |o--o{ bank_transactions : "payer"
+    cards |o--o{ bank_transactions : "card used"
+    bank_transactions ||--o| holds : "reserves"
+    accounts ||--o{ holds : "reservations"
+    bank_transactions ||--o| refunds : "reversed"
+    exchange_rates |o--o{ qr_payments : "conversion"
+    exchange_rates |o--o{ bank_transactions : "conversion"
+    customers |o--o{ qr_payments : "paid by"
 
+    psp_clients {
+        uuid id PK
+        string psp_id UK "ID the bank gives to the PSP"
+        string name
+        string callback_url
+        string return_url "where the driver is sent back"
+        string callback_secret_enc "AES-GCM, signs callbacks"
+        string status
+    }
+    psp_client_keys {
+        uuid id PK
+        uuid psp_client_id FK
+        string key_id UK "sent in X-Key-Id"
+        string secret_enc "AES-GCM, needed to verify HMAC"
+        string status "ACTIVE or REVOKED"
+        datetime created_at
+        datetime expires_at
+        datetime last_used_at
+    }
+    operators {
+        uuid id PK
+        string username UK
+        string password_hash
+        string role "ADMIN or AUDITOR"
+        string mfa_secret_enc "TOTP"
+        bool mfa_enabled
+        int failed_attempts
+        datetime locked_until
+        datetime last_login_at
+    }
     customers {
         uuid id PK
         string username UK
@@ -326,19 +342,19 @@ erDiagram
     }
     accounts {
         uuid id PK
-        uuid customer_id FK "null za račun prodavca"
+        uuid customer_id FK "null for the merchant's account"
         string account_number UK
         string currency
         decimal balance
-        decimal reserved "rezervisana sredstva"
-        string account_type "CUSTOMER ili MERCHANT"
+        decimal reserved "reserved funds"
+        string account_type "CUSTOMER or MERCHANT"
         int version
     }
     cards {
         uuid id PK
         uuid account_id FK
         binary pan_enc "AES-GCM"
-        string pan_hash UK "HMAC za pretragu"
+        string pan_hash UK "HMAC for lookup"
         string last4
         string holder_name
         int expiry_month
@@ -348,32 +364,33 @@ erDiagram
     }
     merchants {
         uuid id PK
-        string merchant_id UK "ID koji banka daje PSP-u"
+        uuid psp_client_id FK
+        string merchant_id UK "different from the MERCHANT_ID in the PSP"
         string name
         uuid account_id FK, UK
-        string hmac_secret_enc
         string status
     }
     payment_requests {
         uuid id PK
-        string payment_id UK
+        string payment_id UK "random, at least 128 bits, part of PAYMENT_URL"
         uuid merchant_ref FK
-        string stan "UK sa merchant_ref i psp_timestamp"
+        string stan "UK with merchant_ref and psp_timestamp"
         datetime psp_timestamp
         decimal amount
         string currency
-        string pay_method "CARD ili QR"
+        string pay_method "CARD or QR"
         string status "CREATED, IN_PROGRESS, COMPLETED, FAILED, EXPIRED"
-        datetime expires_at
-        int attempts "najviše 1"
+        datetime expires_at "payment deadline"
+        int attempts "at most 1"
         datetime used_at
     }
     bank_transactions {
         uuid id PK
         string global_transaction_id UK
         uuid payment_request_id FK, UK
-        uuid payer_account_id FK
-        uuid card_id FK "null za QR"
+        uuid payer_account_id FK "null if the card is unknown"
+        uuid card_id FK "null for QR or an unknown card"
+        uuid exchange_rate_id FK "null without conversion"
         decimal amount
         string currency
         string status "APPROVED, DECLINED, REFUNDED"
@@ -383,20 +400,21 @@ erDiagram
     holds {
         uuid id PK
         uuid account_id FK
-        uuid bank_transaction_id FK, UK
-        decimal amount
-        string status "ACTIVE ili RELEASED"
+        uuid bank_transaction_id FK, UK "only for approved transactions"
+        decimal amount "in the account currency"
+        string status "ACTIVE or RELEASED"
         datetime created_at
         datetime released_at
     }
     qr_payments {
         uuid id PK
         uuid payment_request_id FK, UK
-        string ips_payload "IPS NBS sadržaj QR koda"
+        string payment_reference UK "reference in the RO tag, model 97"
+        string ips_payload "IPS NBS content of the QR code"
         decimal amount_rsd
-        uuid exchange_rate_id FK
-        uuid payer_customer_id FK "null dok se ne plati"
-        string status "GENERATED, PAID, EXPIRED"
+        uuid exchange_rate_id FK "null if already in RSD"
+        uuid payer_customer_id FK "null until paid"
+        string status "GENERATED, PAID, DECLINED, EXPIRED"
         datetime expires_at
         datetime paid_at
     }
@@ -410,7 +428,7 @@ erDiagram
     }
     refunds {
         uuid id PK
-        uuid bank_transaction_id FK, UK
+        uuid bank_transaction_id FK, UK "only accepted refunds are saved"
         decimal amount
         string status
         string idempotency_key UK
@@ -428,38 +446,45 @@ erDiagram
     }
 ```
 
-## Logičke veze između baza
+## Logical relations between databases
 
-| Iz | Ka | Veza |
+| From | To | Relation |
 |---|---|---|
-| `parking.parking_orders.psp_transaction_id` | `psp.transactions.id` | Isti ID transakcije |
-| `parking.parking_orders.merchant_order_id` | `psp.transactions.merchant_order_id` | Prodavčev ID naloga, jedinstven po klijentu |
-| `psp.clients.merchant_id` | `psp.client_api_keys` (parking čuva ključ) | Identifikacija i autentifikacija klijenta |
-| `psp.bank_requests.bank_payment_id` | `bank.payment_requests.payment_id` | Veza PSP zahteva i bankinog zahteva |
-| `psp.bank_requests.bank_merchant_id` + `stan` + `psp_timestamp` | `bank.payment_requests` | Provera statusa kad nema odgovora |
-| `psp.transactions.global_transaction_id` | `bank.bank_transactions.global_transaction_id` | Konačan ishod, provera preko PSP-a |
+| `parking.parking_orders.psp_transaction_id` | `psp.transactions.id` | Same transaction ID |
+| `parking.parking_orders.merchant_order_id` | `psp.transactions.merchant_order_id` | Merchant's order ID, unique per client |
+| Parking configuration (`MERCHANT_ID`, key ID and secret) | `psp.clients.merchant_id`, `psp.client_api_keys.key_id` | Client identification and authentication |
+| PSP configuration (PSP ID, key ID and secret) | `bank.psp_clients.psp_id`, `bank.psp_client_keys.key_id` | PSP identification and authentication |
+| `psp.bank_requests.bank_merchant_id` | `bank.merchants.merchant_id` | Merchant known to the bank |
+| `parking.inbox_events.event_id` | `psp.webhook_outbox.event_id` | Same webhook event |
+| `psp.bank_requests.bank_payment_id` | `bank.payment_requests.payment_id` | Links the PSP request and the bank request |
+| `psp.bank_requests.bank_merchant_id` + `stan` + `psp_timestamp` | `bank.payment_requests` | Status check when there is no response |
+| `psp.transactions.global_transaction_id` | `bank.bank_transactions.global_transaction_id` | Final outcome, checked through the PSP |
 
-## Ograničenja koja rešavaju specijalne slučajeve
+## Constraints that solve special cases
 
-| Ograničenje | Šta sprečava |
+| Constraint | What it prevents |
 |---|---|
-| `parking_orders.merchant_order_id` UK, `idempotency_key` UK | Dvostruki klik na dugme za plaćanje (slučaj 4) |
-| `psp.idempotency_keys (client_id, idem_key)` UK | Dupla inicijalizacija transakcije istog klijenta |
-| `psp.transactions (client_id, merchant_order_id)` UK | Dve transakcije za isti nalog |
-| `bank_requests (bank_merchant_id, stan, psp_timestamp)` UK | Dupli zahtev banci, osnova za proveru statusa (slučaj 2) |
-| `bank_transactions.payment_request_id` UK, `holds.bank_transaction_id` UK | Dvostruka naplata po istom zahtevu |
-| `payment_requests.attempts` najviše 1, prelaz statusa kroz uslovni `UPDATE ... WHERE status = 'CREATED'` | Jedan pokušaj po payment URL-u |
-| `accounts`: `UPDATE ... SET reserved = reserved + :iznos WHERE balance - reserved >= :iznos` | Konkurentno plaćanje sa istog računa (slučaj 8) |
-| `session_extensions.pending_session_key` UK (generisana kolona) | Dva paralelna produženja iste sesije (slučaj 6) |
-| `parking_sessions.version` | Istovremena izmena iste sesije |
-| `parking_sessions.open_vehicle_key` UK (generisana kolona) | Dve otvorene sesije za isto vozilo |
-| `inbox_events.event_id` UK, `webhook_outbox.event_id` UK | Dupla obrada istog webhook-a (slučaj 5) |
+| `parking_orders.merchant_order_id` UK, `idempotency_key` UK | Double click on the payment button (case 4) |
+| `psp.idempotency_keys (client_id, idem_key)` UK | Duplicate transaction initialization by the same client |
+| `psp.transactions (client_id, merchant_order_id)` UK | Two transactions for the same order |
+| `bank_requests (bank_merchant_id, stan, psp_timestamp)` UK | Duplicate request to the bank, basis for the status check (case 2) |
+| `bank_requests.transaction_id` UK, payment method locked by a conditional `UPDATE ... WHERE status = 'INITIATED'` | Two valid bank links for the same transaction, e.g. card and QR (case 4) |
+| `bank_transactions.payment_request_id` UK, `holds.bank_transaction_id` UK | Double charge for the same request |
+| `payment_requests.attempts` at most 1, status transition through a conditional `UPDATE ... WHERE status = 'CREATED'` | More than one attempt per payment URL |
+| `accounts`: `UPDATE ... SET reserved = reserved + :amount WHERE balance - reserved >= :amount` | Overdraft by concurrent payments from the same account (case 8). The merchant's account row is not updated, so payments to the same merchant do not wait for each other |
+| `bank.refunds.bank_transaction_id` UK, `idempotency_key` UK | Returning the money twice for the same transaction |
+| `session_extensions.pending_session_key` UK (generated column) | Two parallel extensions of the same session (case 6) |
+| `parking_sessions.version` | Concurrent modification of the same session |
+| `parking_sessions.open_vehicle_key` UK (generated column) | Two open sessions for the same vehicle |
+| `inbox_events.event_id` UK, `webhook_outbox.event_id` UK | Processing the same webhook twice (case 5) |
 
-Indeksi za pozadinske poslove (uz `SELECT ... FOR UPDATE SKIP LOCKED`): `transactions (status, next_check_at)`, `webhook_outbox (status, next_attempt_at)`, `scheduled_notifications (status, notify_at)`.
+Indexes for background jobs (with `SELECT ... FOR UPDATE SKIP LOCKED`): `transactions (status, next_check_at)`, `parking_orders (status, next_check_at)`, `webhook_outbox (status, next_attempt_at)`, `scheduled_notifications (status, notify_at)`.
 
-## Napomene
+## Notes
 
-- **Kartični podaci.** PAN se čuva samo u banci: šifrovan (`pan_enc`, AES-GCM) i uz keyed hash (`pan_hash`) za pretragu. Prikazuje se samo maskiran (`last4`).
-- **CVV.** CVV se ne čuva nigde. Banka ga proverava izračunavanjem iz PAN-a i roka važenja pomoću tajnog ključa (kao pravi issuer-i), a test kartice se generišu istim algoritmom.
-- **Tajne.** `webhook_secret_enc`, `hmac_secret_enc`, `mfa_secret_enc` i `config_enc` su šifrovani, ključevi se čuvaju van baze. API ključevi i lozinke čuvaju se samo kao hash.
-- **Audit log.** Append-only, svaki zapis sadrži hash prethodnog (`prev_hash`), što otkriva naknadne izmene.
+- **Card data.** The PAN is stored only in the bank: encrypted (`pan_enc`, AES-GCM) and with a keyed hash (`pan_hash`) for lookup. It is displayed only masked (`last4`).
+- **CVV.** The CVV is not stored anywhere. The bank verifies it by computing it from the PAN and the expiry date with a secret key (as real issuers do), and test cards are generated with the same algorithm.
+- **Secrets.** All `*_enc` columns are encrypted with AES-GCM, and the encryption keys are kept outside the database. Secrets used for HMAC cannot be stored as a hash, because the original value is needed to verify a signature. Passwords are stored only as hashes.
+- **Key rotation.** A client can have two active keys at the same time (`key_id` tells which one was used), so a key can be replaced without downtime.
+- **Status history and audit log.** `status_history` and `transaction_events` record state transitions in the same database transaction as the change itself. The audit log records access and security events.
+- **Audit log.** Append-only, each record contains the hash of the previous one (`prev_hash`), which reveals later modifications. The hashes are computed by a single background writer, so payments do not wait for each other because of the chain.

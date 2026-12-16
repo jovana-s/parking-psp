@@ -1,13 +1,13 @@
 # Parking
 
-Parking sistem (prodavac): API (.NET 10), UI (React + Vite) i MySQL baza.
+Parking system (merchant): API (.NET 10), UI (React + Vite) and a MySQL database.
 
-## Pokretanje
+## Running
 
-Iz foldera `parking/`:
+From the `parking/` folder:
 
 ```powershell
-docker compose up -d parking-db        # 1. baza
+docker compose up -d parking-db        # 1. database
 docker compose up -d --build parking-api   # 2. API
 docker compose up -d --build parking-ui    # 3. UI
 ```
@@ -15,6 +15,6 @@ docker compose up -d --build parking-ui    # 3. UI
 - API: http://localhost:5101/health
 - OpenAPI: http://localhost:5101/openapi/v1.json
 - UI: http://localhost:3101
-- Baza (Workbench): `127.0.0.1:3307`, korisnik i lozinka iz `.env`
+- Database (Workbench): `127.0.0.1:3307`, user and password from `.env`
 
-Lozinke su u `parking/.env` (nije u gitu). Šablon je `.env.example`.
+The passwords are in `parking/.env` (not in Git). The template is `.env.example`.
