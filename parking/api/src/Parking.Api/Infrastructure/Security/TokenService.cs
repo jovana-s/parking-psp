@@ -3,7 +3,6 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using Parking.Api.Features.Auth;
 using Parking.Domain;
 
 namespace Parking.Api.Infrastructure.Security;

@@ -25,6 +25,12 @@ builder.Services
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
+builder.Services.AddSingleton<AuthCookie>();
+builder.Services.AddCookieAuthentication();
+
+builder.Services.AddScoped<RegisterHandler>();
+builder.Services.AddScoped<LoginHandler>();
+builder.Services.AddScoped<GetCurrentUserHandler>();
 
 builder.Services.AddErrorHandling();
 builder.Services.AddOpenApi();
@@ -32,10 +38,12 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 app.UseErrorHandling();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapGet("/health", async (ParkingDbContext db, CancellationToken ct) =>
@@ -47,6 +55,8 @@ app.MapGet("/health", async (ParkingDbContext db, CancellationToken ct) =>
         : Results.Json(
             new { status = "unhealthy", service = "parking-api", database = "down" },
             statusCode: StatusCodes.Status503ServiceUnavailable);
-});
+}).AllowAnonymous();
+
+app.MapAuthEndpoints();
 
 app.Run();

@@ -22,9 +22,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
+    public string ConnectionString => _container.GetConnectionString();
+
     public ParkingDbContext CreateContext() => new(
         new DbContextOptionsBuilder<ParkingDbContext>()
-            .UseMySql(_container.GetConnectionString(), new MySqlServerVersion(new Version(8, 0, 36)))
+            .UseMySql(ConnectionString, new MySqlServerVersion(new Version(8, 0, 36)))
             .Options);
 }
 
