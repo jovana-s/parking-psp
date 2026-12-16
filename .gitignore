@@ -14,7 +14,7 @@ dist/
 .expo/
 npm-debug.log*
 
-# Tajne i lokalna konfiguracija
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
@@ -25,7 +25,7 @@ npm-debug.log*
 nginx/certs/
 appsettings.Local.json
 
-# Razno
+# Other
 .idea/
 .vscode/
 Thumbs.db
