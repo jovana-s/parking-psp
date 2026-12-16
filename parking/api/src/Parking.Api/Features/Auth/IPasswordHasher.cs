@@ -1,4 +1,4 @@
-namespace Parking.Api.Auth;
+namespace Parking.Api.Features.Auth;
 
 /// <summary>Hashes passwords for storage and verifies them at login. Plain-text passwords are never stored.</summary>
 public interface IPasswordHasher

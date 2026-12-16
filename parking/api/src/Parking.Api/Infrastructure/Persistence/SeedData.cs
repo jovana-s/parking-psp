@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Parking.Domain;
 
-namespace Parking.Api.Data;
+namespace Parking.Api.Infrastructure.Persistence;
 
 /// <summary>Reference data inserted by the initial migration: parking zones, their rules and tariffs.</summary>
 public static class SeedData

@@ -1,6 +1,6 @@
 using Parking.Domain;
 
-namespace Parking.Api.Auth;
+namespace Parking.Api.Features.Auth;
 
 /// <summary>A signed access token and the moment it stops being valid (UTC).</summary>
 public sealed record AccessToken(string Value, DateTime ExpiresAtUtc);

@@ -3,9 +3,10 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Parking.Api.Features.Auth;
 using Parking.Domain;
 
-namespace Parking.Api.Auth;
+namespace Parking.Api.Infrastructure.Security;
 
 /// <summary>Issues HS256-signed JWT access tokens with the claims sub (user id), email and jti (unique token id).</summary>
 public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider clock) : ITokenService

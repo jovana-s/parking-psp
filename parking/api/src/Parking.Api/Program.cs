@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Parking.Api.Auth;
-using Parking.Api.Data;
+using Parking.Api.Features.Auth;
+using Parking.Api.Infrastructure.Persistence;
+using Parking.Api.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
