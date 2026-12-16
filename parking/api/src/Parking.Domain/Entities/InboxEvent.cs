@@ -5,6 +5,7 @@ public class InboxEvent
 {
     public Guid Id { get; set; }
     public string EventId { get; set; } = string.Empty;
+    public string MerchantOrderId { get; set; } = string.Empty;
     public string PspTransactionId { get; set; } = string.Empty;
     public string EventType { get; set; } = string.Empty;
     public DateTime ReceivedAt { get; set; }

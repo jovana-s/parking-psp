@@ -22,57 +22,6 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
-            modelBuilder.Entity("Parking.Domain.AuditLogEntry", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)")
-                        .HasColumnName("action");
-
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)")
-                        .HasColumnName("actor");
-
-                    b.Property<string>("Details")
-                        .HasColumnType("text")
-                        .HasColumnName("details");
-
-                    b.Property<string>("Entity")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)")
-                        .HasColumnName("entity");
-
-                    b.Property<string>("Hash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .HasColumnName("hash");
-
-                    b.Property<DateTime>("OccurredAt")
-                        .HasColumnType("datetime(6)")
-                        .HasColumnName("occurred_at");
-
-                    b.Property<string>("PrevHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .HasColumnName("prev_hash");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("audit_log", (string)null);
-                });
-
             modelBuilder.Entity("Parking.Domain.InboxEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -91,6 +40,12 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)")
                         .HasColumnName("event_type");
+
+                    b.Property<string>("MerchantOrderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("merchant_order_id");
 
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("datetime(6)")
@@ -184,6 +139,10 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(64)")
                         .HasColumnName("merchant_order_id");
 
+                    b.Property<DateTime?>("NextCheckAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_check_at");
+
                     b.Property<string>("OrderType")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -194,10 +153,20 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("paid_at");
 
+                    b.Property<string>("PaymentUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("payment_url");
+
                     b.Property<string>("PspTransactionId")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)")
                         .HasColumnName("psp_transaction_id");
+
+                    b.Property<string>("RefundIdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("refund_idempotency_key");
 
                     b.Property<string>("RefundStatus")
                         .IsRequired()
@@ -226,9 +195,12 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("PspTransactionId")
                         .IsUnique();
 
+                    b.HasIndex("RefundIdempotencyKey")
+                        .IsUnique();
+
                     b.HasIndex("SessionId");
 
-                    b.HasIndex("Status", "ExpiresAt");
+                    b.HasIndex("Status", "NextCheckAt");
 
                     b.ToTable("parking_orders", (string)null);
                 });
@@ -410,6 +382,61 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("session_extensions", (string)null);
                 });
 
+            modelBuilder.Entity("Parking.Domain.StatusHistoryEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Details")
+                        .HasColumnType("text")
+                        .HasColumnName("details");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("from_status");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("to_status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("status_history", (string)null);
+                });
+
             modelBuilder.Entity("Parking.Domain.Tariff", b =>
                 {
                     b.Property<Guid>("Id")
@@ -509,6 +536,17 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                             TimeTo = new TimeOnly(21, 0, 0),
                             UnitMinutes = 60,
                             ZoneId = new Guid("10000000-0000-0000-0000-000000000004")
+                        },
+                        new
+                        {
+                            Id = new Guid("20000000-0000-0000-0000-000000000006"),
+                            Currency = "EUR",
+                            Days = 127,
+                            Price = 2m,
+                            TimeFrom = new TimeOnly(7, 0, 0),
+                            TimeTo = new TimeOnly(21, 0, 0),
+                            UnitMinutes = 60,
+                            ZoneId = new Guid("10000000-0000-0000-0000-000000000005")
                         });
                 });
 
@@ -667,6 +705,16 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                             Kind = "LOCATION",
                             Name = "Hospital car park",
                             TimeZoneId = "Europe/Belgrade"
+                        },
+                        new
+                        {
+                            Id = new Guid("10000000-0000-0000-0000-000000000005"),
+                            Code = "AIRP",
+                            Currency = "EUR",
+                            IsActive = true,
+                            Kind = "LOCATION",
+                            Name = "Airport car park",
+                            TimeZoneId = "Europe/Belgrade"
                         });
                 });
 
@@ -768,6 +816,19 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                             MaxMinutes = 60,
                             MinMinutes = 30,
                             StepMinutes = 30
+                        },
+                        new
+                        {
+                            ZoneId = new Guid("10000000-0000-0000-0000-000000000005"),
+                            BillingDays = 127,
+                            BillingEnd = new TimeOnly(21, 0, 0),
+                            BillingStart = new TimeOnly(7, 0, 0),
+                            ExtensionAllowed = true,
+                            MaxExtensionMinutes = 120,
+                            MaxExtensions = 2,
+                            MaxMinutes = 240,
+                            MinMinutes = 30,
+                            StepMinutes = 30
                         });
                 });
 
@@ -858,6 +919,17 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Session");
                 });
 
+            modelBuilder.Entity("Parking.Domain.StatusHistoryEntry", b =>
+                {
+                    b.HasOne("Parking.Domain.ParkingSession", "Session")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
             modelBuilder.Entity("Parking.Domain.Tariff", b =>
                 {
                     b.HasOne("Parking.Domain.Zone", "Zone")
@@ -903,6 +975,8 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Orders");
 
                     b.Navigation("ScheduledNotification");
+
+                    b.Navigation("StatusHistory");
                 });
 
             modelBuilder.Entity("Parking.Domain.User", b =>

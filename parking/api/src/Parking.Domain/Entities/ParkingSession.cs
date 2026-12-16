@@ -22,5 +22,6 @@ public class ParkingSession
     public Zone Zone { get; set; } = null!;
     public List<ParkingOrder> Orders { get; set; } = [];
     public List<SessionExtension> Extensions { get; set; } = [];
+    public List<StatusHistoryEntry> StatusHistory { get; set; } = [];
     public ScheduledNotification? ScheduledNotification { get; set; }
 }

@@ -16,7 +16,7 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
     public DbSet<NotificationSetting> NotificationSettings => Set<NotificationSetting>();
     public DbSet<ScheduledNotification> ScheduledNotifications => Set<ScheduledNotification>();
     public DbSet<InboxEvent> InboxEvents => Set<InboxEvent>();
-    public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+    public DbSet<StatusHistoryEntry> StatusHistory => Set<StatusHistoryEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -90,6 +90,8 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
             e.Property(x => x.MerchantOrderId).HasMaxLength(64);
             e.Property(x => x.IdempotencyKey).HasMaxLength(64);
             e.Property(x => x.PspTransactionId).HasMaxLength(64);
+            e.Property(x => x.PaymentUrl).HasMaxLength(500);
+            e.Property(x => x.RefundIdempotencyKey).HasMaxLength(64);
             e.Property(x => x.GlobalTransactionId).HasMaxLength(64);
             e.Property(x => x.Amount).HasPrecision(18, 2);
             e.Property(x => x.Currency).HasMaxLength(3);
@@ -102,7 +104,8 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
             e.HasIndex(x => x.MerchantOrderId).IsUnique();
             e.HasIndex(x => x.IdempotencyKey).IsUnique();
             e.HasIndex(x => x.PspTransactionId).IsUnique();
-            e.HasIndex(x => new { x.Status, x.ExpiresAt });
+            e.HasIndex(x => x.RefundIdempotencyKey).IsUnique();
+            e.HasIndex(x => new { x.Status, x.NextCheckAt });
         });
 
         b.Entity<SessionExtension>(e =>
@@ -139,21 +142,22 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
         {
             e.ToTable("inbox_events");
             e.Property(x => x.EventId).HasMaxLength(100);
+            e.Property(x => x.MerchantOrderId).HasMaxLength(64);
             e.Property(x => x.PspTransactionId).HasMaxLength(64);
             e.Property(x => x.EventType).HasMaxLength(50);
             e.HasIndex(x => x.EventId).IsUnique();
         });
 
-        b.Entity<AuditLogEntry>(e =>
+        b.Entity<StatusHistoryEntry>(e =>
         {
-            e.ToTable("audit_log");
+            e.ToTable("status_history");
             e.Property(x => x.Id).ValueGeneratedOnAdd();
-            e.Property(x => x.Actor).HasMaxLength(100);
-            e.Property(x => x.Action).HasMaxLength(100);
-            e.Property(x => x.Entity).HasMaxLength(100);
+            e.Property(x => x.EntityType).HasConversion<UpperSnakeEnumConverter<HistoryEntityType>>().HasMaxLength(20);
+            e.Property(x => x.FromStatus).HasMaxLength(20);
+            e.Property(x => x.ToStatus).HasMaxLength(20);
+            e.Property(x => x.Source).HasConversion<UpperSnakeEnumConverter<StatusChangeSource>>().HasMaxLength(20);
             e.Property(x => x.Details).HasColumnType("text");
-            e.Property(x => x.PrevHash).HasMaxLength(64);
-            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasOne(x => x.Session).WithMany(s => s.StatusHistory).HasForeignKey(x => x.SessionId);
         });
 
         SeedData.Apply(b);
