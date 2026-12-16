@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Parking.Api.Auth;
+namespace Parking.Api.Infrastructure.Security;
 
 /// <summary>Settings for issuing and validating JWT access tokens (configuration section "Jwt").</summary>
 public sealed class JwtOptions

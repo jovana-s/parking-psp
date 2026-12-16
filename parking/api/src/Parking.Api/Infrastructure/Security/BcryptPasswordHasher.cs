@@ -1,6 +1,7 @@
 using BCrypt.Net;
+using Parking.Api.Features.Auth;
 
-namespace Parking.Api.Auth;
+namespace Parking.Api.Infrastructure.Security;
 
 /// <summary>
 /// BCrypt with a work factor of 12. The "enhanced" variant pre-hashes the password with SHA-384, which removes

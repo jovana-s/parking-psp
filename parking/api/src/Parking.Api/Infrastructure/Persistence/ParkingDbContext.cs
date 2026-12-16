@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Parking.Domain;
 
-namespace Parking.Api.Data;
+namespace Parking.Api.Infrastructure.Persistence;
 
 public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbContext(options)
 {

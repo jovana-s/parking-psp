@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
-namespace Parking.Api.Data;
+namespace Parking.Api.Infrastructure.Persistence;
 
 public static partial class SnakeCase
 {
