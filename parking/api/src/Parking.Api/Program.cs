@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Parking.Api.Common;
 using Parking.Api.Features.Auth;
 using Parking.Api.Infrastructure.Persistence;
 using Parking.Api.Infrastructure.Security;
@@ -25,9 +26,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 
+builder.Services.AddErrorHandling();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+app.UseErrorHandling();
 
 if (app.Environment.IsDevelopment())
 {
