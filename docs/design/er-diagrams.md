@@ -32,7 +32,6 @@ erDiagram
         uuid id PK
         uuid user_id FK
         string plate "UK with user_id"
-        string label
     }
     zones {
         uuid id PK

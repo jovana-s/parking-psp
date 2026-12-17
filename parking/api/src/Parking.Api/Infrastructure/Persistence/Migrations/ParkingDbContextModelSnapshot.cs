@@ -594,15 +594,10 @@ namespace Parking.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
-                    b.Property<string>("Label")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)")
-                        .HasColumnName("label");
-
                     b.Property<string>("Plate")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)")
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)")
                         .HasColumnName("plate");
 
                     b.Property<Guid>("UserId")

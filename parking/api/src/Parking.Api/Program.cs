@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Parking.Api.Common;
 using Parking.Api.Features.Auth;
+using Parking.Api.Features.Vehicles;
+using Parking.Api.Features.Zones;
 using Parking.Api.Infrastructure.Persistence;
 using Parking.Api.Infrastructure.Security;
 
@@ -31,8 +34,14 @@ builder.Services.AddCookieAuthentication();
 builder.Services.AddScoped<RegisterHandler>();
 builder.Services.AddScoped<LoginHandler>();
 builder.Services.AddScoped<GetCurrentUserHandler>();
+builder.Services.AddScoped<GetVehiclesHandler>();
+builder.Services.AddScoped<AddVehicleHandler>();
+builder.Services.AddScoped<GetZonesHandler>();
+builder.Services.AddScoped<GetPriceHandler>();
 
 builder.Services.AddErrorHandling();
+// Enums as text ("Zone"), not as numbers.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -58,5 +67,7 @@ app.MapGet("/health", async (ParkingDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.MapAuthEndpoints();
+app.MapVehicleEndpoints();
+app.MapZoneEndpoints();
 
 app.Run();

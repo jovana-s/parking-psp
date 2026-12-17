@@ -34,8 +34,7 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
         b.Entity<Vehicle>(e =>
         {
             e.ToTable("vehicles");
-            e.Property(x => x.Plate).HasMaxLength(20);
-            e.Property(x => x.Label).HasMaxLength(100);
+            e.Property(x => x.Plate).HasMaxLength(Vehicle.MaxPlateLength);
             e.HasOne(x => x.User).WithMany(u => u.Vehicles).HasForeignKey(x => x.UserId);
             e.HasIndex(x => new { x.UserId, x.Plate }).IsUnique();
         });
