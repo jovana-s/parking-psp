@@ -1,0 +1,12 @@
+namespace Parking.Api.Infrastructure.Psp;
+
+/// <summary>Stands in for the PSP until it exists: returns a payment link without charging anything.</summary>
+public sealed class FakePspClient : IPspClient
+{
+    public Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct)
+    {
+        // The same order always gets the same transaction, as with the real PSP.
+        var transactionId = $"fake-{request.MerchantOrderId}";
+        return Task.FromResult(new PspPayment(transactionId, $"http://localhost:5102/pay/{transactionId}"));
+    }
+}

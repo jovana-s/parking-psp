@@ -6,6 +6,7 @@ public enum ErrorType
     Unauthorized,
     NotFound,
     Conflict,
+    Unavailable,
 }
 
 /// <summary>An expected failure, e.g. an email that is already taken. Unexpected failures are exceptions.</summary>
@@ -21,6 +22,7 @@ public sealed record Error(ErrorType Type, string Code, string Message)
             ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
             ErrorType.NotFound => StatusCodes.Status404NotFound,
             ErrorType.Conflict => StatusCodes.Status409Conflict,
+            ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
             _ => throw new InvalidOperationException($"Unknown error type {Type}."),
         },
         extensions: new Dictionary<string, object?> { ["code"] = Code });

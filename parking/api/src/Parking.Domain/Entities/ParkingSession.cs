@@ -24,4 +24,11 @@ public class ParkingSession
     public List<SessionExtension> Extensions { get; set; } = [];
     public List<StatusHistoryEntry> StatusHistory { get; set; } = [];
     public ScheduledNotification? ScheduledNotification { get; set; }
+
+    /// <summary>
+    /// The status the driver sees. An active session expires the moment its time runs out, even before
+    /// the background job writes EXPIRED.
+    /// </summary>
+    public SessionStatus EffectiveStatus(DateTime nowUtc) =>
+        Status == SessionStatus.Active && EndsAt <= nowUtc ? SessionStatus.Expired : Status;
 }

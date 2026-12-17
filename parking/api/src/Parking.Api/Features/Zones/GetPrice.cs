@@ -23,14 +23,11 @@ public sealed class GetPriceHandler(ParkingDbContext db, TimeProvider clock)
 
         var result = PriceCalculator.Calculate(zone, clock.GetUtcNow().UtcDateTime, minutes);
 
-        return result.Error switch
+        if (result.Error is { } error)
         {
-            null => result.Quote!,
-            PricingError.DurationNotAllowed => new Error(ErrorType.Validation, "duration_not_allowed",
-                $"Choose between {zone.Rule!.MinMinutes} and {zone.Rule.MaxMinutes} minutes, in steps of {zone.Rule.StepMinutes}."),
-            PricingError.OutsideBillingHours => new Error(ErrorType.Validation, "outside_billing_hours",
-                $"Parking in this zone is free now. Billing hours are {zone.Rule!.BillingStart:HH\\:mm}-{zone.Rule.BillingEnd:HH\\:mm}."),
-            _ => throw new InvalidOperationException($"Unknown pricing error {result.Error}."),
-        };
+            return error.ToError(zone.Rule!);
+        }
+
+        return result.Quote!;
     }
 }

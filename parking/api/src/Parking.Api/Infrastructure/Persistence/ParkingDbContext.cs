@@ -18,6 +18,11 @@ public class ParkingDbContext(DbContextOptions<ParkingDbContext> options) : DbCo
     public DbSet<InboxEvent> InboxEvents => Set<InboxEvent>();
     public DbSet<StatusHistoryEntry> StatusHistory => Set<StatusHistoryEntry>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);

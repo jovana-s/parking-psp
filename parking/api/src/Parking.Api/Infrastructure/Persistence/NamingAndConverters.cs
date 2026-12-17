@@ -15,12 +15,19 @@ public static partial class SnakeCase
 
 /// <summary>Stores an enum as UPPER_SNAKE text (PendingPayment becomes PENDING_PAYMENT).</summary>
 public sealed class UpperSnakeEnumConverter<TEnum>()
-    : ValueConverter<TEnum, string>(v => ToDb(v), s => FromDb(s))
+    : ValueConverter<TEnum, string>(v => ToText(v), s => FromDb(s))
     where TEnum : struct, Enum
 {
-    private static string ToDb(TEnum value) =>
+    public static string ToText(TEnum value) =>
         Regex.Replace(value.ToString(), "([a-z0-9])([A-Z])", "$1_$2").ToUpperInvariant();
 
     private static TEnum FromDb(string text) =>
-        Enum.GetValues<TEnum>().First(v => ToDb(v) == text);
+        Enum.GetValues<TEnum>().First(v => ToText(v) == text);
 }
+
+/// <summary>
+/// All times are stored in UTC, but MySQL does not keep that information. Without this, a time read from the
+/// database would be sent to the client without "Z" and could be read as local time.
+/// </summary>
+public sealed class UtcDateTimeConverter()
+    : ValueConverter<DateTime, DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));

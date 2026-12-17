@@ -2,9 +2,11 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Parking.Api.Common;
 using Parking.Api.Features.Auth;
+using Parking.Api.Features.Sessions;
 using Parking.Api.Features.Vehicles;
 using Parking.Api.Features.Zones;
 using Parking.Api.Infrastructure.Persistence;
+using Parking.Api.Infrastructure.Psp;
 using Parking.Api.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +40,11 @@ builder.Services.AddScoped<GetVehiclesHandler>();
 builder.Services.AddScoped<AddVehicleHandler>();
 builder.Services.AddScoped<GetZonesHandler>();
 builder.Services.AddScoped<GetPriceHandler>();
+builder.Services.AddScoped<StartSessionHandler>();
+builder.Services.AddScoped<GetSessionsHandler>();
+
+// Replaced by the real PSP client once the PSP exists.
+builder.Services.AddSingleton<IPspClient, FakePspClient>();
 
 builder.Services.AddErrorHandling();
 // Enums as text ("Zone"), not as numbers.
@@ -69,5 +76,6 @@ app.MapGet("/health", async (ParkingDbContext db, CancellationToken ct) =>
 app.MapAuthEndpoints();
 app.MapVehicleEndpoints();
 app.MapZoneEndpoints();
+app.MapSessionEndpoints();
 
 app.Run();
