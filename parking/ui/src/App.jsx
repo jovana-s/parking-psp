@@ -4,8 +4,11 @@ import Layout from './components/Layout.jsx'
 import { t } from './i18n/index.js'
 import NotFound from './pages/NotFound.jsx'
 import LoginPage from './pages/LoginPage.jsx'
-import Placeholder from './pages/Placeholder.jsx'
+import NewSessionPage from './pages/NewSessionPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
+import SessionsPage from './pages/SessionsPage.jsx'
+import VehiclesPage from './pages/VehiclesPage.jsx'
+import ZonesPage from './pages/ZonesPage.jsx'
 
 export default function App() {
   const { loading } = useAuth()
@@ -23,10 +26,10 @@ export default function App() {
       <Route element={<RequireLogin />}>
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to="/sessions" replace />} />
-          <Route path="/sessions" element={<Placeholder titleKey="sessions.title" />} />
-          <Route path="/sessions/new" element={<Placeholder titleKey="newSession.title" />} />
-          <Route path="/vehicles" element={<Placeholder titleKey="vehicles.title" />} />
-          <Route path="/zones" element={<Placeholder titleKey="zones.title" />} />
+          <Route path="/sessions" element={<SessionsPage />} />
+          <Route path="/sessions/new" element={<NewSessionPage />} />
+          <Route path="/vehicles" element={<VehiclesPage />} />
+          <Route path="/zones" element={<ZonesPage />} />
         </Route>
       </Route>
       <Route path="*" element={<NotFound />} />

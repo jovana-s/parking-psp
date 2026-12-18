@@ -212,21 +212,189 @@ button.full {
   color: var(--success);
 }
 
-/* Tables */
-table {
-  width: 100%;
-  border-collapse: collapse;
+.row {
+  display: flex;
+  gap: 8px;
 }
 
-th,
-td {
-  text-align: left;
-  padding: 8px 6px;
+.row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list li {
+  padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
 
-th {
-  font-size: 13px;
-  font-weight: 500;
+.list li:last-child {
+  border-bottom: none;
+}
+
+.plate {
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.grid .card {
+  margin-bottom: 0;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+}
+
+.zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.badge {
+  font-size: 12px;
   color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 4px 0 16px;
+  flex: 1;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+a.button {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+}
+
+a.button:hover {
+  background: var(--accent-hover);
+}
+
+.narrow-card {
+  max-width: 440px;
+}
+
+.price-box {
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 14px;
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.price-box .error,
+.price-box p {
+  margin: 0;
+}
+
+.price {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.center {
+  text-align: center;
+  margin: 10px 0 0;
+}
+
+.session-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
+
+.session-head .badge {
+  margin-left: auto;
+}
+
+.session p {
+  margin: 0 0 8px;
+}
+
+.active-session {
+  border-left: 3px solid var(--success);
+}
+
+.remaining {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.remaining strong {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.status-active {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.orders {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.orders li {
+  display: grid;
+  grid-template-columns: 1fr auto 110px;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.orders li span:last-child {
+  text-align: right;
+}
+
+/* Phones: the menu gets its own row under the logo and the user. */
+@media (max-width: 600px) {
+  .header-inner {
+    justify-content: space-between;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+  }
 }

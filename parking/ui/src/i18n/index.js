@@ -13,6 +13,12 @@ export function t(key, params = {}) {
   return text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ''))
 }
 
+/** Like t(), but returns the fallback when the key has no text (e.g. a zone added later). */
+export function tOr(key, fallback) {
+  const text = t(key)
+  return text === key ? fallback : text
+}
+
 /** Message for an error thrown by the API client. */
 export function errorText(error) {
   const code = error?.code
