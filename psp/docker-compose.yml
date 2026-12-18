@@ -1,0 +1,46 @@
+name: psp
+
+services:
+  psp-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PSP_DB_ROOT_PASSWORD:?Set PSP_DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${PSP_DB_NAME:-psp}
+      MYSQL_USER: ${PSP_DB_USER:-psp_app}
+      MYSQL_PASSWORD: ${PSP_DB_PASSWORD:?Set PSP_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - psp-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - psp-net
+
+  psp-api:
+    build:
+      context: ./api
+      dockerfile: src/Psp.Api/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=psp-db;Port=3306;Database=${PSP_DB_NAME:-psp};User=${PSP_DB_USER:-psp_app};Password=${PSP_DB_PASSWORD};"
+    depends_on:
+      psp-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5102:8080"
+    networks:
+      - psp-net
+
+volumes:
+  psp-db-data:
+
+networks:
+  psp-net:
