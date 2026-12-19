@@ -31,6 +31,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=psp-db;Port=3306;Database=${PSP_DB_NAME:-psp};User=${PSP_DB_USER:-psp_app};Password=${PSP_DB_PASSWORD};"
+      SecretEncryption__Keys__v1: "${PSP_ENCRYPTION_KEY_V1:?Set PSP_ENCRYPTION_KEY_V1 in .env}"
     depends_on:
       psp-db:
         condition: service_healthy

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
 using Psp.Api.Infrastructure.Persistence;
+using Psp.Api.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +18,9 @@ builder.Services.AddDbContext<PspDbContext>(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 
+builder.Services.AddSecretEncryption(builder.Configuration);
+builder.Services.AddMerchantSignatureAuthentication();
+
 builder.Services.AddErrorHandling();
 // Enums as text ("SUCCESS"), not as numbers.
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -25,10 +29,12 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 app.UseErrorHandling();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
@@ -40,6 +46,6 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
         : Results.Json(
             new { status = "unhealthy", service = "psp-api", database = "down" },
             statusCode: StatusCodes.Status503ServiceUnavailable);
-});
+}).AllowAnonymous();
 
 app.Run();
