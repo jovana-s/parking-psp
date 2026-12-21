@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
+using Psp.Api.Features.Merchants;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 
@@ -21,12 +22,21 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddMerchantSignatureAuthentication();
 
+builder.Services.AddScoped<RegisterMerchantHandler>();
+builder.Services.AddScoped<IssueApiKeyHandler>();
+
 builder.Services.AddErrorHandling();
 // Enums as text ("SUCCESS"), not as numbers.
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Onboarding from the command line (e.g. "register-merchant"): runs the command and exits instead of starting the server.
+if (MerchantCommands.IsCommand(args))
+{
+    return await MerchantCommands.Run(app.Services, args);
+}
 
 app.UseErrorHandling();
 app.UseAuthentication();
@@ -49,3 +59,4 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.Run();
+return 0;

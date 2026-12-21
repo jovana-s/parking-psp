@@ -97,6 +97,10 @@ public sealed class SecretProtector
 public static class SecretPurposes
 {
     public static string ApiKey(string keyId) => $"client_api_keys:{keyId}";
+
+    public static string WebhookSecret(Guid clientId) => $"clients.webhook_secret:{clientId}";
+
+    public static string PaymentMethodConfig(Guid clientId, Guid paymentMethodId) => $"client_payment_methods:{clientId}:{paymentMethodId}";
 }
 
 public static class SecretEncryptionExtensions
