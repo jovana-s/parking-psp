@@ -1,7 +1,9 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
 using Psp.Api.Features.Merchants;
+using Psp.Api.Features.Transactions;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 
@@ -19,15 +21,21 @@ builder.Services.AddDbContext<PspDbContext>(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 
+builder.Services
+    .AddOptions<PaymentPageOptions>()
+    .Bind(builder.Configuration.GetSection(PaymentPageOptions.SectionName))
+    .Validate(o => o.IsValid(), "PaymentPage:BaseUrl must be an absolute http or https address.")
+    .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddMerchantSignatureAuthentication();
 
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
+builder.Services.AddScoped<InitTransactionHandler>();
 
 builder.Services.AddErrorHandling();
-// Enums as text ("SUCCESS"), not as numbers.
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+// Enums as text in capitals ("AWAITING_PAYMENT"), as in the contract, not as numbers.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseUpper)));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -57,6 +65,8 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
             new { status = "unhealthy", service = "psp-api", database = "down" },
             statusCode: StatusCodes.Status503ServiceUnavailable);
 }).AllowAnonymous();
+
+app.MapTransactionEndpoints();
 
 app.Run();
 return 0;

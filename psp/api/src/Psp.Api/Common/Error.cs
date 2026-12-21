@@ -7,6 +7,9 @@ public enum ErrorType
     NotFound,
     Conflict,
     Unavailable,
+
+    /// <summary>A valid request that the business rules refuse (422), e.g. a suspended merchant.</summary>
+    Rejected,
 }
 
 /// <summary>An expected failure, e.g. an email that is already taken. Unexpected failures are exceptions.</summary>
@@ -23,6 +26,7 @@ public sealed record Error(ErrorType Type, string Code, string Message)
             ErrorType.NotFound => StatusCodes.Status404NotFound,
             ErrorType.Conflict => StatusCodes.Status409Conflict,
             ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
+            ErrorType.Rejected => StatusCodes.Status422UnprocessableEntity,
             _ => throw new InvalidOperationException($"Unknown error type {Type}."),
         },
         extensions: new Dictionary<string, object?> { ["code"] = Code });
