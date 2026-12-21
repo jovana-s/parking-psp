@@ -36,6 +36,7 @@ builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
 builder.Services.AddScoped<InitTransactionHandler>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
+builder.Services.AddScoped<ChoosePaymentMethodHandler>();
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
 builder.Services.AddRazorPages();

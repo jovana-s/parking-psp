@@ -2,16 +2,20 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Features.Merchants;
+using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 using Psp.Api.Tests.Persistence;
 using Psp.Api.Tests.Security;
+using Psp.Domain;
 
 namespace Psp.Api.Tests.Payments;
 
@@ -86,6 +90,79 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Contains(Text("Expired"), html);
         Assert.DoesNotContain(Text("Method_CARD"), html);
         Assert.Contains($"https://merchant.test/failed?merchantOrderId={orderId}", html);
+    }
+
+    [Fact]
+    public async Task Choosing_a_method_locks_it_and_the_page_shows_the_payment_in_progress()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+
+        var response = await ChooseMethod(paymentPath, "CARD");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(paymentPath, response.Headers.Location?.OriginalString);
+        Assert.Contains(Text("InProgress"), await _client.GetStringAsync(paymentPath));
+
+        var transaction = await LoadTransaction(orderId);
+        Assert.Equal(TransactionStatus.AwaitingPayment, transaction.Status);
+        Assert.NotNull(transaction.PaymentMethodId);
+        Assert.Single(transaction.Events, e => e is { ToStatus: TransactionStatus.AwaitingPayment, Source: TransactionEventSource.Customer });
+    }
+
+    [Fact]
+    public async Task Parallel_choices_of_the_same_payment_move_it_only_once()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+
+        var antiforgeryToken = await OpenForm(paymentPath);
+
+        // A double (or fivefold) click on the same open page.
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Submit(paymentPath, "CARD", antiforgeryToken)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Redirect, r.StatusCode));
+        Assert.Single((await LoadTransaction(orderId)).Events, e => e.ToStatus == TransactionStatus.AwaitingPayment);
+    }
+
+    [Theory]
+    [InlineData("QR_IPS", true)] // not subscribed: a changed form
+    [InlineData("CARD", false)]  // no antiforgery token: sent from another site
+    public async Task A_choice_that_is_not_allowed_changes_nothing(string method, bool withAntiforgeryToken)
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+
+        await ChooseMethod(paymentPath, method, withAntiforgeryToken);
+
+        Assert.Equal(TransactionStatus.Initiated, (await LoadTransaction(orderId)).Status);
+    }
+
+    /// <summary>Opens the page and submits its form, as the browser does.</summary>
+    private async Task<HttpResponseMessage> ChooseMethod(string paymentPath, string method, bool withAntiforgeryToken = true) =>
+        await Submit(paymentPath, method, withAntiforgeryToken ? await OpenForm(paymentPath) : null);
+
+    /// <summary>Opens the page; the browser keeps the antiforgery cookie, and the form carries the matching token.</summary>
+    private async Task<string> OpenForm(string paymentPath)
+    {
+        var html = await _client.GetStringAsync(paymentPath);
+        return Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+    }
+
+    private Task<HttpResponseMessage> Submit(string paymentPath, string method, string? antiforgeryToken)
+    {
+        var form = new Dictionary<string, string> { ["method"] = method };
+        if (antiforgeryToken is not null)
+        {
+            form["__RequestVerificationToken"] = antiforgeryToken;
+        }
+
+        return _client.PostAsync(paymentPath, new FormUrlEncodedContent(form));
+    }
+
+    private async Task<Transaction> LoadTransaction(string orderId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<PspDbContext>().Transactions
+            .Include(t => t.Events)
+            .SingleAsync(t => t.MerchantOrderId == orderId);
     }
 
     /// <summary>A text of the page as the customer sees it, read from the translation file (Serbian is the default).</summary>

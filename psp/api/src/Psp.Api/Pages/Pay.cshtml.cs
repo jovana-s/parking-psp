@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Psp.Api.Common;
 using Psp.Api.Features.Payments;
 
 namespace Psp.Api.Pages;
@@ -35,5 +37,21 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
 
         LocalDeadline = TimeZoneInfo.ConvertTimeFromUtc(Payment.ExpiresAt, CustomerTimeZone);
         MinutesLeft = (int)Math.Ceiling(Math.Max(0, (Payment.ExpiresAt - clock.GetUtcNow().UtcDateTime).TotalMinutes));
+    }
+
+    /// <summary>
+    /// The customer chose a method. Whatever the outcome, the customer is sent back to the page (Post/Redirect/Get),
+    /// which shows the real state: refreshing it never sends the choice again.
+    /// </summary>
+    public async Task<IActionResult> OnPostAsync(string token, string? method, [FromServices] ChoosePaymentMethodHandler chooser, CancellationToken ct)
+    {
+        var result = await chooser.Handle(new ChoosePaymentMethodCommand(token, method), ct);
+        if (result.Error?.Type == ErrorType.NotFound)
+        {
+            await OnGetAsync(token, ct);
+            return Page();
+        }
+
+        return RedirectToPage(new { token });
     }
 }

@@ -28,15 +28,17 @@
         }
         else
         {
-            <ul class="methods">
-                @foreach (var method in payment.Methods)
-                {
-                    <li>
-                        @* Choosing a method (and going on to the bank) comes in the next step. *@
-                        <button type="button" disabled>@Text["Method_" + method.Code].Value</button>
-                    </li>
-                }
-            </ul>
+            @* The form tag helper adds the antiforgery token: another site cannot make the browser send this choice. *@
+            <form method="post">
+                <ul class="methods">
+                    @foreach (var method in payment.Methods)
+                    {
+                        <li>
+                            <button type="submit" name="method" value="@method.Code">@Text["Method_" + method.Code].Value</button>
+                        </li>
+                    }
+                </ul>
+            </form>
         }
         break;
 
