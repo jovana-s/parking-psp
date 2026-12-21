@@ -1,8 +1,11 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
 using Psp.Api.Features.Merchants;
+using Psp.Api.Features.Payments;
 using Psp.Api.Features.Transactions;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
@@ -32,6 +35,13 @@ builder.Services.AddMerchantSignatureAuthentication();
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
 builder.Services.AddScoped<InitTransactionHandler>();
+builder.Services.AddScoped<GetPaymentPageHandler>();
+
+// The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
+builder.Services.AddRazorPages();
+builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+// Non-English letters (Serbian texts) are written as they are, not as &#x...; codes; HTML is still safely encoded.
+builder.Services.AddWebEncoders(options => options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 
 builder.Services.AddErrorHandling();
 // Enums as text in capitals ("AWAITING_PAYMENT"), as in the contract, not as numbers.
@@ -47,6 +57,10 @@ if (MerchantCommands.IsCommand(args))
 }
 
 app.UseErrorHandling();
+app.UseRequestLocalization(options => options
+    .SetDefaultCulture("sr-Latn")
+    .AddSupportedCultures("sr-Latn")
+    .AddSupportedUICultures("sr-Latn"));
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -67,6 +81,7 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.MapTransactionEndpoints();
+app.MapRazorPages();
 
 app.Run();
 return 0;

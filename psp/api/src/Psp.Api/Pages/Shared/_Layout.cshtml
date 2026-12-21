@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    @* The address contains the payment token: it must not leak to other sites or search engines. *@
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>@ViewData["Title"]</title>
+    <style>
+        /* The same calm look as the parking UI. */
+        :root { --bg: #f7f7f8; --surface: #fff; --border: #e2e2e6; --text: #1d1d21; --muted: #6b6b73;
+                --accent: #1f3a5f; --danger: #a12a2a; --success: #1f6b45; --radius: 8px; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px;
+               line-height: 1.5; background: var(--bg); color: var(--text); }
+        main { max-width: 440px; margin: 48px auto; padding: 28px; background: var(--surface);
+               border: 1px solid var(--border); border-radius: var(--radius); }
+        h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; }
+        h2 { font-size: 17px; font-weight: 600; margin: 24px 0 12px; }
+        p { margin: 0 0 8px; }
+        a { color: var(--accent); }
+        .muted { color: var(--muted); }
+        .danger { color: var(--danger); }
+        .success { color: var(--success); }
+        .amount { font-size: 28px; font-weight: 600; margin: 0 0 8px; }
+        .methods { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+        .methods button { width: 100%; padding: 12px; font: inherit; color: #fff; background: var(--accent);
+                          border: 0; border-radius: var(--radius); cursor: pointer; }
+        .methods button:disabled { opacity: .55; cursor: not-allowed; }
+        footer { margin-top: 28px; font-size: 13px; color: var(--muted); }
+    </style>
+</head>
+<body>
+<main>
+    @RenderBody()
+    <footer>@Text["Footer"]</footer>
+</main>
+</body>
+</html>

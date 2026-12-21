@@ -1,0 +1,67 @@
+@page "/pay/{token}"
+@model PayModel
+@{
+    ViewData["Title"] = Text["Title"];
+    var payment = Model.Payment;
+}
+
+@if (payment is null)
+{
+    <h1>@Text["NotFoundTitle"]</h1>
+    <p class="muted">@Text["NotFoundText"]</p>
+    return;
+}
+
+<p class="muted">@Text["PayingTo"]</p>
+<h1>@payment.MerchantName</h1>
+
+<div class="amount">@payment.Amount.ToString("N2") @payment.Currency</div>
+
+@switch (payment.State)
+{
+    case PaymentPageState.ChooseMethod:
+        <p class="muted">@Text["Deadline", Model.LocalDeadline.ToString("HH:mm"), Model.MinutesLeft]</p>
+        <h2>@Text["ChooseMethod"]</h2>
+        @if (payment.Methods.Count == 0)
+        {
+            <p>@Text["NoMethods"]</p>
+        }
+        else
+        {
+            <ul class="methods">
+                @foreach (var method in payment.Methods)
+                {
+                    <li>
+                        @* Choosing a method (and going on to the bank) comes in the next step. *@
+                        <button type="button" disabled>@Text["Method_" + method.Code].Value</button>
+                    </li>
+                }
+            </ul>
+        }
+        break;
+
+    case PaymentPageState.InProgress:
+        <p>@Text["InProgress"]</p>
+        break;
+
+    case PaymentPageState.Paid:
+        <p class="success">@Text["Paid"]</p>
+        break;
+
+    case PaymentPageState.Failed:
+        <p class="danger">@Text["Failed"]</p>
+        break;
+
+    case PaymentPageState.Error:
+        <p class="danger">@Text["Error"]</p>
+        break;
+
+    case PaymentPageState.Expired:
+        <p class="danger">@Text["Expired"]</p>
+        break;
+}
+
+@if (payment.ReturnUrl is not null)
+{
+    <p><a href="@payment.ReturnUrl">@Text["BackToMerchant", payment.MerchantName]</a></p>
+}

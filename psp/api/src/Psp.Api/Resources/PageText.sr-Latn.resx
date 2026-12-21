@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Serbian (Latin) texts of the PSP pages. Keys are in English; another language is a file with the same keys. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>Plaćanje</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Plaćanje nije pronađeno</value>
+  </data>
+  <data name="NotFoundText" xml:space="preserve">
+    <value>Proverite adresu ili se vratite kod prodavca i pokrenite plaćanje ponovo.</value>
+  </data>
+  <data name="PayingTo" xml:space="preserve">
+    <value>Plaćate prodavcu</value>
+  </data>
+  <data name="Deadline" xml:space="preserve">
+    <value>Rok za plaćanje: {0} (još {1} min)</value>
+  </data>
+  <data name="ChooseMethod" xml:space="preserve">
+    <value>Izaberite način plaćanja</value>
+  </data>
+  <data name="NoMethods" xml:space="preserve">
+    <value>Prodavac trenutno nema dostupan način plaćanja.</value>
+  </data>
+  <data name="Method_CARD" xml:space="preserve">
+    <value>Platna kartica</value>
+  </data>
+  <data name="Method_QR_IPS" xml:space="preserve">
+    <value>IPS QR kod</value>
+  </data>
+  <data name="InProgress" xml:space="preserve">
+    <value>Plaćanje je u toku.</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>Plaćanje je uspešno.</value>
+  </data>
+  <data name="Failed" xml:space="preserve">
+    <value>Plaćanje nije uspelo. Ništa nije naplaćeno.</value>
+  </data>
+  <data name="Error" xml:space="preserve">
+    <value>Došlo je do greške. Ništa nije naplaćeno.</value>
+  </data>
+  <data name="Expired" xml:space="preserve">
+    <value>Rok za plaćanje je istekao. Ništa nije naplaćeno.</value>
+  </data>
+  <data name="BackToMerchant" xml:space="preserve">
+    <value>Nazad na: {0}</value>
+  </data>
+  <data name="Footer" xml:space="preserve">
+    <value>Plaćanje posreduje PSP. Podatke o kartici unosite samo na stranici banke.</value>
+  </data>
+</root>

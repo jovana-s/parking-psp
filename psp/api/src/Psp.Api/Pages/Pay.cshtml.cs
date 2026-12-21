@@ -1,0 +1,39 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Psp.Api.Features.Payments;
+
+namespace Psp.Api.Pages;
+
+/// <summary>
+/// The page the merchant sends the customer to. Public: the customer has no account, and the random token in the
+/// address is what gives access to exactly one transaction.
+/// </summary>
+[AllowAnonymous]
+public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) : PageModel
+{
+    // The customers are in Serbia; the time is shown in their local time.
+    private static readonly TimeZoneInfo CustomerTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
+
+    public PaymentPageView? Payment { get; private set; }
+
+    public DateTime LocalDeadline { get; private set; }
+
+    public int MinutesLeft { get; private set; }
+
+    public async Task OnGetAsync(string token, CancellationToken ct)
+    {
+        // The token is a secret of this one payment: the page must not be cached or passed on in the Referer header.
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
+        Payment = await handler.Handle(token, ct);
+        if (Payment is null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        LocalDeadline = TimeZoneInfo.ConvertTimeFromUtc(Payment.ExpiresAt, CustomerTimeZone);
+        MinutesLeft = (int)Math.Ceiling(Math.Max(0, (Payment.ExpiresAt - clock.GetUtcNow().UtcDateTime).TotalMinutes));
+    }
+}
