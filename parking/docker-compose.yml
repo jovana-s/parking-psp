@@ -32,6 +32,10 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=parking-db;Port=3306;Database=${PARKING_DB_NAME:-parking};User=${PARKING_DB_USER:-parking_app};Password=${PARKING_DB_PASSWORD};"
       Jwt__Secret: "${PARKING_JWT_SECRET:?Set PARKING_JWT_SECRET in .env}"
+      # The PSP runs in its own compose project; until both sit behind nginx, the API reaches it through the host.
+      Psp__BaseUrl: "http://host.docker.internal:5102"
+      Psp__KeyId: "${PARKING_PSP_KEY_ID:?Set PARKING_PSP_KEY_ID in .env}"
+      Psp__Secret: "${PARKING_PSP_SECRET:?Set PARKING_PSP_SECRET in .env}"
     depends_on:
       parking-db:
         condition: service_healthy

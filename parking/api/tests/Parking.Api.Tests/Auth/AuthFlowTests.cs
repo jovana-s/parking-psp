@@ -83,6 +83,8 @@ public sealed class AuthFlowTests(DatabaseFixture database) : IDisposable
             host.UseSetting("Jwt:Issuer", _jwt.Issuer);
             host.UseSetting("Jwt:Audience", _jwt.Audience);
             host.UseSetting("Jwt:Secret", _jwt.Secret);
+            host.UseSetting("Psp:KeyId", "test-key");
+            host.UseSetting("Psp:Secret", Convert.ToBase64String(new byte[32]));
         });
         _disposables.Add(factory);
 

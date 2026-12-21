@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Parking.Api.Common;
 using Parking.Api.Features.Auth;
 using Parking.Api.Features.Sessions;
@@ -43,8 +44,17 @@ builder.Services.AddScoped<GetPriceHandler>();
 builder.Services.AddScoped<StartSessionHandler>();
 builder.Services.AddScoped<GetSessionsHandler>();
 
-// Replaced by the real PSP client once the PSP exists.
-builder.Services.AddSingleton<IPspClient, FakePspClient>();
+builder.Services
+    .AddOptions<PspOptions>()
+    .Bind(builder.Configuration.GetSection(PspOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IPspClient, PspClient>((services, http) =>
+{
+    var psp = services.GetRequiredService<IOptions<PspOptions>>().Value;
+    http.BaseAddress = new Uri(psp.BaseUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(psp.TimeoutSeconds);
+});
 
 builder.Services.AddErrorHandling();
 // Enums as text ("Zone"), not as numbers.

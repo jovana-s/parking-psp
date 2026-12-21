@@ -1,6 +1,8 @@
-namespace Parking.Api.Infrastructure.Psp;
+using Parking.Api.Infrastructure.Psp;
 
-/// <summary>Stands in for the PSP until it exists: returns a payment link without charging anything.</summary>
+namespace Parking.Api.Tests.Sessions;
+
+/// <summary>Stands in for the PSP in handler tests: returns a payment link without charging anything.</summary>
 public sealed class FakePspClient : IPspClient
 {
     public Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct)
