@@ -1,0 +1,73 @@
+using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
+
+namespace Psp.Plugins.Bank;
+
+/// <summary>Creates and finds the bank requests of transactions.</summary>
+public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
+{
+    private const int MaxStan = 999_999;
+
+    /// <summary>
+    /// Returns the transaction's request, or creates it. However many times it is called, also at the same moment,
+    /// the transaction keeps one STAN and timestamp, so the bank always sees the same payment.
+    /// </summary>
+    public async Task<BankRequest> GetOrCreate(Guid transactionId, string bankMerchantId, CancellationToken ct)
+    {
+        if (await Find(transactionId, ct) is { } existing)
+        {
+            return existing;
+        }
+
+        var request = new BankRequest
+        {
+            TransactionId = transactionId,
+            BankMerchantId = bankMerchantId,
+            Stan = ToStan(await NextNumber(ct)),
+            PspTimestamp = Now(),
+        };
+        db.BankRequests.Add(request);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return request;
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry })
+        {
+            // A parallel request (a double click) saved it first. Its STAN is used and this one is skipped.
+            db.ChangeTracker.Clear();
+            return await Find(transactionId, ct) ?? throw new InvalidOperationException(
+                "The bank request that caused the duplicate key was not found.", exception);
+        }
+    }
+
+    /// <summary>Six digits, from 000001 to 999999 and then from the beginning.</summary>
+    public static string ToStan(long number) => ((number - 1) % MaxStan + 1).ToString("D6");
+
+    private Task<BankRequest?> Find(Guid transactionId, CancellationToken ct) =>
+        db.BankRequests.SingleOrDefaultAsync(r => r.TransactionId == transactionId, ct);
+
+    // One UPDATE both increases the number and remembers it for this connection (LAST_INSERT_ID), so two requests, also
+    // from two instances, never get the same number. It is outside a transaction, so the shared row is locked only briefly.
+    private async Task<long> NextNumber(CancellationToken ct)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE stan_counter SET issued = LAST_INSERT_ID(issued + 1) WHERE id = 1", ct);
+            return await db.Database.SqlQuery<long>($"SELECT CAST(LAST_INSERT_ID() AS SIGNED) AS Value").SingleAsync(ct);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private DateTime Now()
+    {
+        var utc = clock.GetUtcNow().UtcDateTime;
+        return new DateTime(utc.Ticks - utc.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
+    }
+}

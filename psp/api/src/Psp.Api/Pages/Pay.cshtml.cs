@@ -40,8 +40,8 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
     }
 
     /// <summary>
-    /// The customer chose a method. Whatever the outcome, the customer is sent back to the page (Post/Redirect/Get),
-    /// which shows the real state: refreshing it never sends the choice again.
+    /// The customer chose a method and goes on to where the payment is made. If that is not possible, the customer is sent
+    /// back to this page (Post/Redirect/Get), which shows the real state: refreshing it never sends the choice again.
     /// </summary>
     public async Task<IActionResult> OnPostAsync(string token, string? method, [FromServices] ChoosePaymentMethodHandler chooser, CancellationToken ct)
     {
@@ -52,6 +52,8 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
             return Page();
         }
 
-        return RedirectToPage(new { token });
+        return result.IsSuccess && result.Value.RedirectUrl is { } paymentPlace
+            ? Redirect(paymentPlace.AbsoluteUri)
+            : RedirectToPage(new { token });
     }
 }

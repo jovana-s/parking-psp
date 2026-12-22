@@ -35,7 +35,7 @@ public sealed record PaymentPageView(
 /// Reads the transaction behind a payment page address. The token in the address is the only key: it is random
 /// (128 bits), so the page of another transaction cannot be found by guessing.
 /// </summary>
-public sealed class GetPaymentPageHandler(PspDbContext db, TimeProvider clock)
+public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMethods availableMethods, TimeProvider clock)
 {
     public async Task<PaymentPageView?> Handle(string token, CancellationToken ct)
     {
@@ -73,15 +73,10 @@ public sealed class GetPaymentPageHandler(PspDbContext db, TimeProvider clock)
             _ => PaymentPageState.Expired,
         };
 
-        // Only the methods the merchant subscribed to, that are switched on for the merchant and in the whole PSP.
-        // (Each method will also say which currencies it accepts once the plug-ins exist.)
-        var methods = state == PaymentPageState.ChooseMethod
-            ? await db.ClientPaymentMethods
-                .AsNoTracking()
-                .Where(m => m.ClientId == page.ClientId && m.Active && m.PaymentMethod.Enabled)
-                .OrderBy(m => m.PaymentMethod.Code)
-                .Select(m => new PaymentMethodOption(m.PaymentMethod.Code, m.PaymentMethod.DisplayName))
-                .ToListAsync(ct)
+        IReadOnlyList<PaymentMethodOption> methods = state == PaymentPageState.ChooseMethod
+            ? (await availableMethods.For(page.ClientId, page.Currency, ct))
+                .Select(m => new PaymentMethodOption(m.Code, m.DisplayName))
+                .ToList()
             : [];
 
         // The same addresses the merchant agreed on at registration; the redirect only says which order it was.

@@ -9,6 +9,9 @@ using Psp.Api.Features.Payments;
 using Psp.Api.Features.Transactions;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
+using Psp.Plugins.Abstractions;
+using Psp.Plugins.Bank;
+using Psp.Plugins.Card;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,8 +38,15 @@ builder.Services.AddMerchantSignatureAuthentication();
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
 builder.Services.AddScoped<InitTransactionHandler>();
+builder.Services.AddScoped<AvailablePaymentMethods>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<ChoosePaymentMethodHandler>();
+
+// The ways to pay: a new one is a new project and one line here.
+builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
+// Shared by the plug-ins that pay through the bank.
+builder.Services.AddDbContext<BankDbContext>(options => BankDbContext.Configure(options, connectionString));
+builder.Services.AddScoped<BankRequestStore>();
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
 builder.Services.AddRazorPages();

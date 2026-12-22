@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
 using Psp.Api.Infrastructure.Persistence;
+using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Features.Payments;
 
@@ -11,11 +13,41 @@ public sealed record ChoosePaymentMethodCommand(string Token, string? MethodCode
 
 /// <summary>
 /// The customer chooses how to pay. The method is locked and the transaction moves to AWAITING_PAYMENT exactly
-/// once, so a double click or a second tab can never start a second payment (special case 4).
+/// once, so a double click or a second tab can never start a second payment (special case 4). Then the plug-in of
+/// the method opens the payment and tells where the customer pays.
 /// </summary>
-public sealed class ChoosePaymentMethodHandler(PspDbContext db, TimeProvider clock, ILogger<ChoosePaymentMethodHandler> logger)
+public sealed class ChoosePaymentMethodHandler(
+    PspDbContext db,
+    AvailablePaymentMethods availableMethods,
+    SecretProtector protector,
+    TimeProvider clock,
+    ILogger<ChoosePaymentMethodHandler> logger)
 {
-    public async Task<Result<TransitionResult>> Handle(ChoosePaymentMethodCommand command, CancellationToken ct)
+    public async Task<Result<PaymentStart>> Handle(ChoosePaymentMethodCommand command, CancellationToken ct)
+    {
+        var locked = await LockMethod(command, ct);
+        if (!locked.IsSuccess)
+        {
+            return locked.Error!;
+        }
+
+        // Only now, after the commit: the plug-in calls another system, and no lock may wait for that.
+        var (plugin, payment) = locked.Value;
+        try
+        {
+            return await plugin.Start(payment, ct);
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            // It is unknown whether the payment was opened, so the transaction keeps waiting. A plug-in that fails
+            // must not break the page.
+            logger.LogError(exception, "Plug-in {MethodCode} could not start the payment of transaction {TransactionId}",
+                plugin.Code, payment.TransactionId);
+            return PaymentStart.Unavailable;
+        }
+    }
+
+    private async Task<Result<LockedPayment>> LockMethod(ChoosePaymentMethodCommand command, CancellationToken ct)
     {
         // Several requests may change the same transaction at once (a double click, two tabs). The first one locks
         // the row (FOR UPDATE) and the others wait until it commits, then see the result. Without the lock, saving
@@ -31,33 +63,39 @@ public sealed class ChoosePaymentMethodHandler(PspDbContext db, TimeProvider clo
             return new Error(ErrorType.NotFound, "payment_not_found", "The payment does not exist.");
         }
 
-        // Only a method the merchant subscribed to and that is switched on, the same rule as on the page.
-        // The form could have been changed in the browser, so the server checks it again.
-        var methodId = await db.ClientPaymentMethods
-            .Where(m => m.ClientId == transaction.ClientId && m.Active && m.PaymentMethod.Enabled
-                && m.PaymentMethod.Code == command.MethodCode)
-            .Select(m => (Guid?)m.PaymentMethodId)
-            .SingleOrDefaultAsync(ct);
-        if (methodId is null)
+        // The form could have been changed in the browser, so the server applies the same rule as the page again.
+        var method = (await availableMethods.For(transaction.ClientId, transaction.Currency, ct))
+            .SingleOrDefault(m => m.Code == command.MethodCode);
+        if (method is null)
         {
             return new Error(ErrorType.Rejected, "method_not_available", "This payment method is not available.");
         }
 
-        var result = transaction.ChoosePaymentMethod(methodId.Value, clock.GetUtcNow().UtcDateTime);
-        if (result != TransitionResult.Applied)
+        var now = clock.GetUtcNow().UtcDateTime;
+        var result = transaction.ChoosePaymentMethod(method.Id, now);
+        // A repeated choice (Unchanged) goes on to the same payment, but no payment is started after the deadline.
+        if (result == TransitionResult.Rejected || transaction.IsPastDeadline(now))
         {
-            return result == TransitionResult.Unchanged
-                ? TransitionResult.Unchanged
-                : new Error(ErrorType.Rejected, "choice_closed", "A payment method can no longer be chosen.");
+            return new Error(ErrorType.Rejected, "choice_closed", "A payment method can no longer be chosen.");
         }
 
-        // The new status and its history row are saved together, or not at all. The version check stays as a second
-        // guard: a change made without the lock would still be refused (DbUpdateConcurrencyException, 409).
-        await db.SaveChangesAsync(ct);
+        var settings = protector.Unprotect(
+            method.ConfigEncrypted, SecretPurposes.PaymentMethodConfig(transaction.ClientId, method.Id));
+
+        if (result == TransitionResult.Applied)
+        {
+            // The new status and its history row are saved together, or not at all. The version check stays as a second
+            // guard: a change made without the lock would still be refused (DbUpdateConcurrencyException, 409).
+            await db.SaveChangesAsync(ct);
+            // Never log the token: it is the key to the payment page.
+            logger.LogInformation("Payment method {MethodCode} chosen for transaction {TransactionId}", method.Code, transaction.Id);
+        }
+
         await dbTransaction.CommitAsync(ct);
 
-        // Never log the token: it is the key to the payment page.
-        logger.LogInformation("Payment method {MethodCode} chosen for transaction {TransactionId}", command.MethodCode, transaction.Id);
-        return TransitionResult.Applied;
+        return new LockedPayment(method.Plugin, new PaymentContext(
+            transaction.Id, transaction.Amount, transaction.Currency, transaction.ExpiresAt, settings));
     }
+
+    private sealed record LockedPayment(IPaymentMethodPlugin Plugin, PaymentContext Payment);
 }

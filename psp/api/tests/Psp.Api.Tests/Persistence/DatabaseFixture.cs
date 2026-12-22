@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Infrastructure.Persistence;
+using Psp.Plugins.Bank;
 using Testcontainers.MySql;
 
 namespace Psp.Api.Tests.Persistence;
@@ -18,11 +19,21 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
         await using var db = CreateContext();
         await db.Database.MigrateAsync();
+
+        await using var bankDb = CreateBankContext();
+        await bankDb.Database.MigrateAsync();
     }
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
     public string ConnectionString => _container.GetConnectionString();
+
+    public BankDbContext CreateBankContext()
+    {
+        var options = new DbContextOptionsBuilder<BankDbContext>();
+        BankDbContext.Configure(options, ConnectionString);
+        return new BankDbContext(options.Options);
+    }
 
     public PspDbContext CreateContext() => new(
         new DbContextOptionsBuilder<PspDbContext>()

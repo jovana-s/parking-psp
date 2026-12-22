@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Psp.Api.Common;
+using Psp.Api.Features.Payments;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Domain;
 
@@ -30,6 +31,7 @@ public sealed record InitTransactionResult(InitTransactionResponse Transaction, 
 /// </summary>
 public sealed class InitTransactionHandler(
     PspDbContext db,
+    AvailablePaymentMethods availableMethods,
     IOptions<PaymentPageOptions> paymentPage,
     TimeProvider clock,
     ILogger<InitTransactionHandler> logger)
@@ -38,10 +40,6 @@ public sealed class InitTransactionHandler(
     private const int PaymentTokenBytes = 16; // 128 bits: cannot be guessed.
     private static readonly TimeSpan MaxClockAhead = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxPaymentWindow = TimeSpan.FromMinutes(60);
-
-    // The currencies the PSP accepts. Each plug-in will declare its own (step 7); both CARD and QR accept these two,
-    // QR by converting to RSD.
-    private static readonly string[] SupportedCurrencies = ["RSD", "EUR"];
 
     public async Task<Result<InitTransactionResult>> Handle(
         Guid clientId, string? idempotencyKey, InitTransactionCommand command, CancellationToken ct)
@@ -79,21 +77,17 @@ public sealed class InitTransactionHandler(
                 $"expiresAt must be in the future and at most {MaxPaymentWindow.TotalMinutes:0} minutes from now.");
         }
 
-        var client = await db.Clients.AsNoTracking()
+        var clientStatus = await db.Clients.AsNoTracking()
             .Where(c => c.Id == clientId)
-            .Select(c => new
-            {
-                c.Status,
-                HasActiveMethod = c.PaymentMethods.Any(m => m.Active && m.PaymentMethod.Enabled),
-            })
+            .Select(c => c.Status)
             .SingleAsync(ct);
 
-        if (client.Status != ClientStatus.Active)
+        if (clientStatus != ClientStatus.Active)
         {
             return new Error(ErrorType.Rejected, "merchant_inactive", "The merchant is suspended.");
         }
 
-        if (!client.HasActiveMethod || !SupportedCurrencies.Contains(currency))
+        if ((await availableMethods.For(clientId, currency, ct)).Count == 0)
         {
             return new Error(ErrorType.Rejected, "currency_not_supported",
                 $"None of the merchant's active payment methods accepts {currency}.");

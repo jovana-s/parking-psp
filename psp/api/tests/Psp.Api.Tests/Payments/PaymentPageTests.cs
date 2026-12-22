@@ -8,14 +8,17 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Features.Merchants;
+using Psp.Api.Features.Payments;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 using Psp.Api.Tests.Persistence;
 using Psp.Api.Tests.Security;
 using Psp.Domain;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Tests.Payments;
 
@@ -24,8 +27,10 @@ namespace Psp.Api.Tests.Payments;
 public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+    private const string CardSettings = """{"bankMerchantId":"BANK-MERCH-TEST"}""";
 
     private readonly FakeTimeProvider _clock = new(Now);
+    private readonly FakePaymentPlugin _card = new("CARD");
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private IssuedApiKey _key = null!;
@@ -38,7 +43,13 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting("ConnectionStrings:Default", database.ConnectionString);
             host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
-            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
+            host.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<TimeProvider>(_clock);
+                services.RemoveAll<IPaymentMethodPlugin>();
+                services.AddSingleton<IPaymentMethodPlugin>(_card);
+                services.AddSingleton<IPaymentMethodPlugin>(new FakePaymentPlugin("QR_IPS"));
+            });
         });
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -47,7 +58,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
             new RegisterMerchantCommand(
                 $"M-{Guid.NewGuid():N}"[..32].ToUpperInvariant(), "Online parking", "https://merchant.test/success",
                 "https://merchant.test/failed", "https://merchant.test/error", "https://merchant.test/webhook",
-                [new PaymentMethodSubscription("CARD", "{}")]),
+                [new PaymentMethodSubscription("CARD", CardSettings)]),
             CancellationToken.None);
         _key = registered.Value.ApiKey;
     }
@@ -133,6 +144,55 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         await ChooseMethod(paymentPath, method, withAntiforgeryToken);
 
         Assert.Equal(TransactionStatus.Initiated, (await LoadTransaction(orderId)).Status);
+    }
+
+    [Fact]
+    public async Task The_customer_goes_to_the_place_the_plugin_gives_also_after_a_repeated_choice()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+        var antiforgeryToken = await OpenForm(paymentPath);
+        var started = new List<PaymentContext>();
+        _card.OnStart = payment =>
+        {
+            started.Add(payment);
+            return PaymentStart.RedirectTo(new Uri("https://bank.test/pay/123"));
+        };
+
+        var first = await Submit(paymentPath, "CARD", antiforgeryToken);
+        var repeated = await Submit(paymentPath, "CARD", antiforgeryToken);
+
+        Assert.Equal("https://bank.test/pay/123", first.Headers.Location?.OriginalString);
+        Assert.Equal("https://bank.test/pay/123", repeated.Headers.Location?.OriginalString);
+
+        // The plug-in gets the stored amount and its own decrypted settings, the same both times.
+        var transaction = await LoadTransaction(orderId);
+        var expected = new PaymentContext(transaction.Id, 110.00m, "RSD", Now.AddMinutes(10).UtcDateTime, CardSettings);
+        Assert.Equal([expected, expected], started);
+    }
+
+    [Fact]
+    public async Task A_failing_plugin_leaves_the_payment_waiting_and_the_page_working()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+        _card.OnStart = _ => throw new HttpRequestException("The bank is down.");
+
+        var response = await ChooseMethod(paymentPath, "CARD");
+
+        Assert.Equal(paymentPath, response.Headers.Location?.OriginalString);
+        Assert.Equal(TransactionStatus.AwaitingPayment, (await LoadTransaction(orderId)).Status);
+    }
+
+    [Fact]
+    public async Task A_method_is_available_only_with_a_plugin_that_accepts_the_currency()
+    {
+        var (orderId, _) = await OpenTransaction();
+        var clientId = (await LoadTransaction(orderId)).ClientId;
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PspDbContext>();
+
+        Assert.Single(await new AvailablePaymentMethods(db, [_card]).For(clientId, "RSD", CancellationToken.None));
+        Assert.Empty(await new AvailablePaymentMethods(db, [_card]).For(clientId, "EUR", CancellationToken.None));
+        Assert.Empty(await new AvailablePaymentMethods(db, []).For(clientId, "RSD", CancellationToken.None));
     }
 
     /// <summary>Opens the page and submits its form, as the browser does.</summary>

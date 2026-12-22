@@ -20,6 +20,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Psp.Domain\Psp.Domain.csproj" />
+    <ProjectReference Include="..\Psp.Plugins.Abstractions\Psp.Plugins.Abstractions.csproj" />
+    <ProjectReference Include="..\Psp.Plugins.Bank\Psp.Plugins.Bank.csproj" />
+    <ProjectReference Include="..\Psp.Plugins.Card\Psp.Plugins.Card.csproj" />
   </ItemGroup>
 
 </Project>
