@@ -116,6 +116,7 @@ public static class SecretEncryptionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<SecretProtector>();
+        services.AddSingleton<AmountSigner>();
         return services;
     }
 }

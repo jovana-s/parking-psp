@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Psp.Api.Common;
 using Psp.Api.Features.Payments;
 using Psp.Api.Infrastructure.Persistence;
+using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
 
 namespace Psp.Api.Features.Transactions;
@@ -32,6 +33,7 @@ public sealed record InitTransactionResult(InitTransactionResponse Transaction, 
 public sealed class InitTransactionHandler(
     PspDbContext db,
     AvailablePaymentMethods availableMethods,
+    AmountSigner amountSigner,
     IOptions<PaymentPageOptions> paymentPage,
     TimeProvider clock,
     ILogger<InitTransactionHandler> logger)
@@ -95,6 +97,7 @@ public sealed class InitTransactionHandler(
 
         var transaction = Transaction.Create(
             clientId, merchantOrderId, amount, currency, merchantTimestamp, expiresAt, NewPaymentToken(), now);
+        transaction.SetAmountHmac(amountSigner.Sign(transaction));
         db.Transactions.Add(transaction);
 
         try

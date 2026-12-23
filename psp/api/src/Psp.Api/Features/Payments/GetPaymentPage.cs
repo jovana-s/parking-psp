@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Infrastructure.Persistence;
+using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
 
 namespace Psp.Api.Features.Payments;
@@ -36,7 +37,8 @@ public sealed record PaymentPageView(
 /// Reads the transaction behind a payment page address. The token in the address is the only key: it is random
 /// (128 bits), so the page of another transaction cannot be found by guessing.
 /// </summary>
-public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMethods availableMethods, TimeProvider clock)
+public sealed class GetPaymentPageHandler(
+    PspDbContext db, AvailablePaymentMethods availableMethods, AmountSigner amountSigner, TimeProvider clock)
 {
     public async Task<PaymentPageView?> Handle(string token, CancellationToken ct)
     {
@@ -45,13 +47,7 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
             .Where(t => t.PaymentToken == token)
             .Select(t => new
             {
-                t.ClientId,
-                t.MerchantOrderId,
-                t.Amount,
-                t.Currency,
-                t.Status,
-                t.PaymentMethodId,
-                t.ExpiresAt,
+                Transaction = t,
                 Merchant = db.Clients.Where(c => c.Id == t.ClientId)
                     .Select(c => new { c.Name, c.SuccessUrl, c.FailedUrl, c.ErrorUrl })
                     .Single(),
@@ -63,10 +59,13 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
             return null;
         }
 
+        var transaction = page.Transaction;
         var now = clock.GetUtcNow().UtcDateTime;
-        var state = page.Status switch
+        var state = transaction.Status switch
         {
-            TransactionStatus.Initiated when now >= page.ExpiresAt => PaymentPageState.Expired,
+            TransactionStatus.Initiated when now >= transaction.ExpiresAt => PaymentPageState.Expired,
+            // Changed in the database: no payment can be opened, so the customer is not offered one.
+            TransactionStatus.Initiated when !amountSigner.IsUnchanged(transaction) => PaymentPageState.Error,
             TransactionStatus.Initiated => PaymentPageState.ChooseMethod,
             TransactionStatus.AwaitingPayment => PaymentPageState.InProgress,
             TransactionStatus.Success or TransactionStatus.RefundPending or TransactionStatus.Refunded => PaymentPageState.Paid,
@@ -77,9 +76,9 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
 
         // Before the deadline the customer can choose a method, or go on with the one already chosen.
         IReadOnlyList<PaymentMethodOption> methods =
-            state is PaymentPageState.ChooseMethod or PaymentPageState.InProgress && now < page.ExpiresAt
-                ? (await availableMethods.For(page.ClientId, page.Currency, ct))
-                    .Where(m => page.PaymentMethodId is null || m.Id == page.PaymentMethodId)
+            state is PaymentPageState.ChooseMethod or PaymentPageState.InProgress && now < transaction.ExpiresAt
+                ? (await availableMethods.For(transaction.ClientId, transaction.Currency, ct))
+                    .Where(m => transaction.PaymentMethodId is null || m.Id == transaction.PaymentMethodId)
                     .Select(m => new PaymentMethodOption(m.Code, m.DisplayName))
                     .ToList()
                 : [];
@@ -94,8 +93,8 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
         };
         var returnUrl = returnBase is null
             ? null
-            : $"{returnBase}{(returnBase.Contains('?') ? '&' : '?')}merchantOrderId={Uri.EscapeDataString(page.MerchantOrderId)}";
+            : $"{returnBase}{(returnBase.Contains('?') ? '&' : '?')}merchantOrderId={Uri.EscapeDataString(transaction.MerchantOrderId)}";
 
-        return new PaymentPageView(page.Merchant.Name, page.Amount, page.Currency, page.ExpiresAt, state, methods, returnUrl);
+        return new PaymentPageView(page.Merchant.Name, transaction.Amount, transaction.Currency, transaction.ExpiresAt, state, methods, returnUrl);
     }
 }

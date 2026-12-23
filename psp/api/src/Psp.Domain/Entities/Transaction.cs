@@ -36,6 +36,9 @@ public sealed class Transaction
 
     public string Currency { get; private set; } = string.Empty;
 
+    /// <summary>Signature of the amount and the other fields that never change. Set once, when the transaction is opened.</summary>
+    public string AmountHmac { get; private set; } = string.Empty;
+
     public TransactionStatus Status { get; private set; }
 
     /// <summary>Null until the customer chooses a method, then locked.</summary>
@@ -118,6 +121,17 @@ public sealed class Transaction
         };
         transaction.Record(null, TransactionStatus.Initiated, TransactionEventSource.Merchant, null, now);
         return transaction;
+    }
+
+    /// <summary>Stores the signature computed by the PSP. The domain has no keys, so it only makes sure it is set once.</summary>
+    public void SetAmountHmac(string amountHmac)
+    {
+        if (AmountHmac.Length > 0)
+        {
+            throw new InvalidOperationException("The amount is already signed.");
+        }
+
+        AmountHmac = amountHmac;
     }
 
     public bool IsPastDeadline(DateTime now) => now >= ExpiresAt;

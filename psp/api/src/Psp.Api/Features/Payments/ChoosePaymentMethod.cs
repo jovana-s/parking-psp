@@ -20,6 +20,7 @@ public sealed class ChoosePaymentMethodHandler(
     PspDbContext db,
     AvailablePaymentMethods availableMethods,
     SecretProtector protector,
+    AmountSigner amountSigner,
     TimeProvider clock,
     ILogger<ChoosePaymentMethodHandler> logger)
 {
@@ -85,6 +86,12 @@ public sealed class ChoosePaymentMethodHandler(
         if (transaction is null)
         {
             return new Error(ErrorType.NotFound, "payment_not_found", "The payment does not exist.");
+        }
+
+        // Checked here, where the amount goes to the payment service, and also when the customer only continues a payment.
+        if (!amountSigner.IsUnchanged(transaction))
+        {
+            return new Error(ErrorType.Rejected, "transaction_tampered", "The payment cannot be made.");
         }
 
         // The form could have been changed in the browser, so the server applies the same rule as the page again.

@@ -203,6 +203,48 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Contains($"https://merchant.test/error?merchantOrderId={orderId}", await _client.GetStringAsync(paymentPath));
     }
 
+    [Theory]
+    [InlineData("amount = 1.00")]
+    [InlineData("merchant_order_id = REVERSE(merchant_order_id)")]
+    [InlineData("expires_at = DATE_ADD(expires_at, INTERVAL 1 DAY)")]
+    [InlineData("amount = 1.00, amount_hmac = ''")]
+    public async Task Nothing_is_paid_when_the_transaction_was_changed_in_the_database(string change)
+    {
+        var (_, paymentPath) = await OpenTransaction();
+        var formToken = await OpenForm(paymentPath);
+        var started = false;
+        _card.OnStart = _ =>
+        {
+            started = true;
+            return PaymentStart.Unavailable;
+        };
+
+        await ChangeInDatabase(paymentPath, change);
+        await Submit(paymentPath, "CARD", formToken);
+
+        Assert.False(started);
+        Assert.Contains(Text("Error"), await _client.GetStringAsync(paymentPath));
+    }
+
+    [Fact]
+    public async Task A_payment_changed_after_the_method_was_chosen_cannot_be_continued()
+    {
+        var (_, paymentPath) = await OpenTransaction();
+        await ChooseMethod(paymentPath, "CARD");
+        var formToken = await OpenForm(paymentPath);
+        var started = false;
+        _card.OnStart = _ =>
+        {
+            started = true;
+            return PaymentStart.Unavailable;
+        };
+
+        await ChangeInDatabase(paymentPath, "amount = 1.00");
+        await Submit(paymentPath, "CARD", formToken);
+
+        Assert.False(started);
+    }
+
     [Fact]
     public async Task The_key_to_the_payment_page_is_never_logged()
     {
@@ -231,6 +273,17 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
     }
 
     /// <summary>Opens the page and submits its form, as the browser does.</summary>
+    /// <summary>What someone with access to the database could do, past all rules in the code.</summary>
+    private async Task ChangeInDatabase(string paymentPath, string change)
+    {
+        await using var db = database.CreateContext();
+#pragma warning disable EF1002 // The change comes from the test itself.
+        var rows = await db.Database.ExecuteSqlRawAsync(
+            $"UPDATE transactions SET {change} WHERE payment_token = {{0}}", paymentPath.Split('/')[^1]);
+#pragma warning restore EF1002
+        Assert.Equal(1, rows);
+    }
+
     private async Task<HttpResponseMessage> ChooseMethod(string paymentPath, string method, bool withAntiforgeryToken = true) =>
         await Submit(paymentPath, method, withAntiforgeryToken ? await OpenForm(paymentPath) : null);
 

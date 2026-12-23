@@ -234,6 +234,12 @@ namespace Psp.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasColumnName("amount");
 
+                    b.Property<string>("AmountHmac")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("amount_hmac");
+
                     b.Property<Guid>("ClientId")
                         .HasColumnType("char(36)")
                         .HasColumnName("client_id");

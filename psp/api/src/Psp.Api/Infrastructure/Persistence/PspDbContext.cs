@@ -69,6 +69,7 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
             e.Property(x => x.MerchantOrderId).HasMaxLength(64);
             e.Property(x => x.Amount).HasPrecision(18, 2);
             e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.AmountHmac).HasMaxLength(128);
             e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<TransactionStatus>>().HasMaxLength(20);
             e.Property(x => x.PaymentToken).HasMaxLength(64);
             e.Property(x => x.GlobalTransactionId).HasMaxLength(64);
