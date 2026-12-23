@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Bank.Api.Tests.Persistence;
+using Bank.Api.Tests.Security;
 
 namespace Bank.Api.Tests;
 
@@ -40,5 +41,7 @@ public sealed class HealthTests(DatabaseFixture database)
         {
             host.UseEnvironment("Production");
             host.UseSetting("ConnectionStrings:Default", connectionString);
+            host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
+            host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
         });
 }

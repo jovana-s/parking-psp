@@ -31,6 +31,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=bank-db;Port=3306;Database=${BANK_DB_NAME:-bank};User=${BANK_DB_USER:-bank_app};Password=${BANK_DB_PASSWORD};"
+      SecretEncryption__Keys__v1: "${BANK_ENCRYPTION_KEY_V1:?Set BANK_ENCRYPTION_KEY_V1 in .env}"
     depends_on:
       bank-db:
         condition: service_healthy
