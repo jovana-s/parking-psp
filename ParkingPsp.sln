@@ -27,7 +27,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Psp.Plugins.Card", "psp\api
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Psp.Plugins.Abstractions", "psp\api\src\Psp.Plugins.Abstractions\Psp.Plugins.Abstractions.csproj", "{F6CD3C8A-E5E5-4830-85B0-C722B4E1B841}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Psp.Plugins.Bank", "psp\api\src\Psp.Plugins.Bank\Psp.Plugins.Bank.csproj", "{7704B574-D534-42C0-874B-E2A7FE89EA3F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Psp.BankIntegration", "psp\api\src\Psp.BankIntegration\Psp.BankIntegration.csproj", "{7704B574-D534-42C0-874B-E2A7FE89EA3F}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

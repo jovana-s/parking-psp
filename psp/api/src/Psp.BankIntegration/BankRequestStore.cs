@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>Creates and finds the bank requests of transactions.</summary>
 public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)

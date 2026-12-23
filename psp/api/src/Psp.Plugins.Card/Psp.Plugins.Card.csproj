@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Psp.Plugins.Abstractions\Psp.Plugins.Abstractions.csproj" />
-    <ProjectReference Include="..\Psp.Plugins.Bank\Psp.Plugins.Bank.csproj" />
+    <ProjectReference Include="..\Psp.BankIntegration\Psp.BankIntegration.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,5 @@
+using Psp.BankIntegration;
 using Psp.Plugins.Abstractions;
-using Psp.Plugins.Bank;
 
 namespace Psp.Plugins.Card;
 

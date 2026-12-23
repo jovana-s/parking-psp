@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Infrastructure.Persistence;
-using Psp.Plugins.Bank;
+using Psp.BankIntegration;
 using Testcontainers.MySql;
 
 namespace Psp.Api.Tests.Persistence;

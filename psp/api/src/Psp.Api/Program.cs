@@ -10,8 +10,8 @@ using Psp.Api.Features.Payments;
 using Psp.Api.Features.Transactions;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
+using Psp.BankIntegration;
 using Psp.Plugins.Abstractions;
-using Psp.Plugins.Bank;
 using Psp.Plugins.Card;
 
 var builder = WebApplication.CreateBuilder(args);

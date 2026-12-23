@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Tests.Persistence;
-using Psp.Plugins.Bank;
+using Psp.BankIntegration;
 
 namespace Psp.Api.Tests.Bank;
 

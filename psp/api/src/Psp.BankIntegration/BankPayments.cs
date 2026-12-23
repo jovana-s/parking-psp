@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Psp.Plugins.Abstractions;
 
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>Opens payments in the bank. Shared by all plug-ins that pay through the bank; they differ only in the payment method.</summary>
 public sealed class BankPayments(BankRequestStore requests, BankClient bank)

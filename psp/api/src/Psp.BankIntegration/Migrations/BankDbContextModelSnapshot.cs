@@ -3,20 +3,17 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Psp.Plugins.Bank;
+using Psp.BankIntegration;
 
 #nullable disable
 
-namespace Psp.Plugins.Bank.Migrations
+namespace Psp.BankIntegration.Migrations
 {
     [DbContext(typeof(BankDbContext))]
-    [Migration("20261222213109_InitialBank")]
-    partial class InitialBank
+    partial class BankDbContextModelSnapshot : ModelSnapshot
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
@@ -25,7 +22,7 @@ namespace Psp.Plugins.Bank.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
-            modelBuilder.Entity("Psp.Plugins.Bank.BankRequest", b =>
+            modelBuilder.Entity("Psp.BankIntegration.BankRequest", b =>
                 {
                     b.Property<Guid>("TransactionId")
                         .HasColumnType("char(36)")
@@ -66,7 +63,7 @@ namespace Psp.Plugins.Bank.Migrations
                     b.ToTable("bank_requests", (string)null);
                 });
 
-            modelBuilder.Entity("Psp.Plugins.Bank.StanCounter", b =>
+            modelBuilder.Entity("Psp.BankIntegration.StanCounter", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("int")

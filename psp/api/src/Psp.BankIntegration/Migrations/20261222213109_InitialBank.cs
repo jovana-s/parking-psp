@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Psp.Plugins.Bank.Migrations
+namespace Psp.BankIntegration.Migrations
 {
     /// <inheritdoc />
     public partial class InitialBank : Migration

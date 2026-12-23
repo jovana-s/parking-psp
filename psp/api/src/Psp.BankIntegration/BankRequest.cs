@@ -1,4 +1,4 @@
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>
 /// The one payment a transaction has in the bank. Saved before the bank is called: if the answer is lost, the PSP can

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>
 /// The tables of the plug-ins that pay through the bank. They are in the PSP's database, but have their own context and

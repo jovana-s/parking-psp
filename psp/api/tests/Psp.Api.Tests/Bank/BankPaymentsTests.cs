@@ -3,8 +3,8 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Tests.Persistence;
+using Psp.BankIntegration;
 using Psp.Plugins.Abstractions;
-using Psp.Plugins.Bank;
 
 namespace Psp.Api.Tests.Bank;
 

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>
 /// How the PSP reaches the bank. The bank issues the key ID and the secret to the PSP; they are kept in user-secrets

@@ -6,7 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Psp.Plugins.Abstractions;
 
-namespace Psp.Plugins.Bank;
+namespace Psp.BankIntegration;
 
 /// <summary>The bank's answer: either an open payment or the code of a final refusal.</summary>
 public sealed record BankAnswer(string? PaymentId, Uri? PaymentUrl, string? RefusalCode);
