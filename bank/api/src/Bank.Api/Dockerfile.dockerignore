@@ -1,0 +1,5 @@
+# Build context is the bank/api folder
+**/bin/
+**/obj/
+**/.vs/
+**/*.user

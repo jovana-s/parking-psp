@@ -1,0 +1,46 @@
+name: bank
+
+services:
+  bank-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${BANK_DB_ROOT_PASSWORD:?Set BANK_DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${BANK_DB_NAME:-bank}
+      MYSQL_USER: ${BANK_DB_USER:-bank_app}
+      MYSQL_PASSWORD: ${BANK_DB_PASSWORD:?Set BANK_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:3309:3306"
+    volumes:
+      - bank-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - bank-net
+
+  bank-api:
+    build:
+      context: ./api
+      dockerfile: src/Bank.Api/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=bank-db;Port=3306;Database=${BANK_DB_NAME:-bank};User=${BANK_DB_USER:-bank_app};Password=${BANK_DB_PASSWORD};"
+    depends_on:
+      bank-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5103:8080"
+    networks:
+      - bank-net
+
+volumes:
+  bank-db-data:
+
+networks:
+  bank-net:

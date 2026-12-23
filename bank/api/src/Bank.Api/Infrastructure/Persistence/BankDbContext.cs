@@ -1,0 +1,102 @@
+using Bank.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bank.Api.Infrastructure.Persistence;
+
+/// <summary>The bank database. The conventions at the end apply to every table.</summary>
+public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbContext(options)
+{
+    public DbSet<PspClient> PspClients => Set<PspClient>();
+    public DbSet<PspClientKey> PspClientKeys => Set<PspClientKey>();
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<Merchant> Merchants => Set<Merchant>();
+    public DbSet<PaymentRequest> PaymentRequests => Set<PaymentRequest>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+
+        b.Entity<PspClient>(e =>
+        {
+            e.ToTable("psp_clients");
+            e.Property(x => x.PspId).HasMaxLength(32);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<PspStatus>>().HasMaxLength(20);
+            e.Property(x => x.CallbackUrl).HasMaxLength(500);
+            e.Property(x => x.ReturnUrl).HasMaxLength(500);
+            e.Property(x => x.CallbackSecretEncrypted).HasMaxLength(500);
+            e.HasIndex(x => x.PspId).IsUnique();
+        });
+
+        b.Entity<PspClientKey>(e =>
+        {
+            e.ToTable("psp_client_keys");
+            e.Property(x => x.KeyId).HasMaxLength(64);
+            e.Property(x => x.SecretEncrypted).HasMaxLength(500);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<PspKeyStatus>>().HasMaxLength(20);
+            e.HasIndex(x => x.KeyId).IsUnique();
+            e.HasOne(x => x.PspClient).WithMany(c => c.Keys).HasForeignKey(x => x.PspClientId);
+        });
+
+        b.Entity<Account>(e =>
+        {
+            // The last line of defense: whatever the code does, an account can never go below zero.
+            e.ToTable("accounts", t => t.HasCheckConstraint("ck_accounts_funds", "reserved >= 0 AND balance >= reserved"));
+            e.Property(x => x.AccountNumber).HasMaxLength(18).IsFixedLength();
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.AccountType).HasConversion<UpperSnakeEnumConverter<AccountType>>().HasMaxLength(20);
+            e.Property(x => x.Balance).HasPrecision(18, 2);
+            e.Property(x => x.Reserved).HasPrecision(18, 2);
+            e.HasIndex(x => x.AccountNumber).IsUnique();
+        });
+
+        b.Entity<Merchant>(e =>
+        {
+            e.ToTable("merchants");
+            e.Property(x => x.MerchantId).HasMaxLength(32);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<MerchantStatus>>().HasMaxLength(20);
+            e.HasIndex(x => x.MerchantId).IsUnique();
+            e.HasOne(x => x.PspClient).WithMany().HasForeignKey(x => x.PspClientId);
+            // One account per merchant (also a unique index).
+            e.HasOne(x => x.Account).WithOne().HasForeignKey<Merchant>(x => x.AccountId);
+        });
+
+        b.Entity<PaymentRequest>(e =>
+        {
+            e.ToTable("payment_requests");
+            e.Property(x => x.PaymentId).HasMaxLength(64);
+            e.Property(x => x.Stan).HasMaxLength(6).IsFixedLength();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.PayMethod).HasConversion<UpperSnakeEnumConverter<PayMethod>>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<PaymentRequestStatus>>().HasMaxLength(20);
+
+            e.HasIndex(x => x.PaymentId).IsUnique();
+            // The same request sent twice, even at the same moment, can never open two payments.
+            e.HasIndex(x => new { x.MerchantRef, x.Stan, x.PspTimestamp }).IsUnique();
+
+            e.HasOne<Merchant>().WithMany().HasForeignKey(x => x.MerchantRef);
+        });
+
+        // Deletes are restricted everywhere: payment data is never removed by a cascade.
+        foreach (var fk in b.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
+        {
+            fk.DeleteBehavior = DeleteBehavior.Restrict;
+        }
+
+        // snake_case column names (PaymentId becomes payment_id).
+        foreach (var entityType in b.Model.GetEntityTypes())
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                property.SetColumnName(SnakeCase.Convert(property.Name));
+            }
+        }
+    }
+}
