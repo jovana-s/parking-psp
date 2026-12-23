@@ -1,11 +1,12 @@
 using Psp.Plugins.Abstractions;
+using Psp.Plugins.Bank;
 
 namespace Psp.Plugins.Card;
 
 /// <summary>
 /// Payment by card on the bank's page. Card data is entered only there: neither this plug-in nor the PSP ever sees it.
 /// </summary>
-public sealed class CardPaymentPlugin : IPaymentMethodPlugin
+public sealed class CardPaymentPlugin(BankPayments bank) : IPaymentMethodPlugin
 {
     private static readonly string[] Currencies = ["RSD", "EUR"];
 
@@ -13,6 +14,5 @@ public sealed class CardPaymentPlugin : IPaymentMethodPlugin
 
     public bool Supports(string currency) => Currencies.Contains(currency);
 
-    // The bank is not connected yet, so the payment cannot be opened.
-    public Task<PaymentStart> Start(PaymentContext context, CancellationToken ct) => Task.FromResult(PaymentStart.Unavailable);
+    public Task<PaymentStart> Start(PaymentContext context, CancellationToken ct) => bank.Open(context, "CARD", ct);
 }

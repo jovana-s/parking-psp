@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Psp.Plugins.Abstractions;
+
+namespace Psp.Plugins.Bank;
+
+/// <summary>The bank's answer: either an open payment or the code of a final refusal.</summary>
+public sealed record BankAnswer(string? PaymentId, Uri? PaymentUrl, string? RefusalCode);
+
+/// <summary>Talks to the bank over HTTP, as defined in the PSP–bank contract. Every request is signed with the PSP's key.</summary>
+public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, TimeProvider clock)
+{
+    private const string PaymentsPath = "api/v1/payments";
+
+    /// <summary>
+    /// Opens the payment. Sending the same request again is safe: the bank recognizes the merchant ID, STAN and
+    /// timestamp, and returns the same payment.
+    /// </summary>
+    /// <param name="paymentMethod">What the bank shows to the customer: "CARD" (a form) or "QR" (a code).</param>
+    /// <exception cref="HttpRequestException">No usable answer, so it is unknown whether the payment was opened.</exception>
+    public async Task<BankAnswer> OpenPayment(BankRequest request, PaymentContext payment, string paymentMethod, CancellationToken ct)
+    {
+        // The body is turned into bytes once: exactly these bytes are signed and sent.
+        var body = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            merchantId = request.BankMerchantId,
+            stan = request.Stan,
+            pspTimestamp = ToContractTime(request.PspTimestamp),
+            amount = payment.Amount,
+            currency = payment.Currency,
+            paymentMethod,
+            expiresAt = ToContractTime(payment.ExpiresAt),
+        });
+
+        using var message = new HttpRequestMessage(HttpMethod.Post, PaymentsPath) { Content = new ByteArrayContent(body) };
+        message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        Sign(message, body);
+
+        using var response = await http.SendAsync(message, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            var opened = await ReadJson<PaymentResponse>(response, ct);
+            return opened is { PaymentId.Length: > 0 }
+                && Uri.TryCreate(opened.PaymentUrl, UriKind.Absolute, out var url)
+                && url.Scheme is "https" or "http"
+                    ? new BankAnswer(opened.PaymentId, url, null)
+                    : throw new HttpRequestException("The bank answered without a payment ID or a valid payment address.");
+        }
+
+        // Only these answers, with a code from the contract, mean that the bank itself refused the payment. Anything else
+        // (e.g. 401 because of a wrong key, 500, a proxy's error page) says nothing about the payment.
+        var code = (await ReadJson<ProblemResponse>(response, ct))?.Code;
+        var isFinal = response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
+            or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity;
+        return isFinal && code is { Length: > 0 and <= 64 }
+            ? new BankAnswer(null, null, code)
+            : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
+    }
+
+    private void Sign(HttpRequestMessage message, byte[] body)
+    {
+        var pathAndQuery = new Uri(http.BaseAddress!, message.RequestUri!).PathAndQuery;
+        var timestamp = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        var canonical = RequestSignature.CanonicalString(message.Method.Method, pathAndQuery, timestamp, body);
+
+        message.Headers.Add(RequestSignature.KeyIdHeader, options.Value.KeyId);
+        message.Headers.Add(RequestSignature.TimestampHeader, timestamp);
+        message.Headers.Add(RequestSignature.SignatureHeader,
+            RequestSignature.Compute(Convert.FromBase64String(options.Value.Secret), canonical));
+    }
+
+    // The contract's format: UTC with milliseconds, e.g. 2026-12-18T13:30:00.123Z.
+    private static string ToContractTime(DateTime utc) =>
+        utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    private static async Task<T?> ReadJson<T>(HttpResponseMessage response, CancellationToken ct) where T : class
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(ct);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record PaymentResponse(string? PaymentId, string? PaymentUrl);
+
+    private sealed record ProblemResponse(string? Code);
+}

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Psp.Api.Common;
 using Psp.Api.Features.Merchants;
 using Psp.Api.Features.Payments;
@@ -47,6 +48,18 @@ builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
 // Shared by the plug-ins that pay through the bank.
 builder.Services.AddDbContext<BankDbContext>(options => BankDbContext.Configure(options, connectionString));
 builder.Services.AddScoped<BankRequestStore>();
+builder.Services.AddScoped<BankPayments>();
+builder.Services
+    .AddOptions<BankOptions>()
+    .Bind(builder.Configuration.GetSection(BankOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddHttpClient<BankClient>((services, http) =>
+{
+    var bank = services.GetRequiredService<IOptions<BankOptions>>().Value;
+    http.BaseAddress = new Uri(bank.BaseUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(bank.TimeoutSeconds);
+});
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
 builder.Services.AddRazorPages();

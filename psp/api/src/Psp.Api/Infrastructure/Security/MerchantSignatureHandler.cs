@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using Psp.Api.Common;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Infrastructure.Security;
 
@@ -26,6 +27,14 @@ public sealed class MerchantSignatureHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        // ASP.NET Core authenticates before it looks at AllowAnonymous, so public endpoints get here too. Nobody signs those
+        // requests. Without this, every visit to a payment page would be logged as a rejected request, together with the
+        // token in its address.
+        if (Context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
         var body = await ReadBody();
         if (body is null)
         {
@@ -132,8 +141,6 @@ public static class MerchantAuthenticationExtensions
     public static IServiceCollection AddMerchantSignatureAuthentication(this IServiceCollection services)
     {
         services.AddScoped<MerchantSignatureVerifier>();
-        // No default scheme: only endpoints that require a merchant run the check, so /health and later the
-        // public payment pages never read the body or log rejected attempts.
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, MerchantSignatureHandler>(MerchantSignatureHandler.SchemeName, null);
 

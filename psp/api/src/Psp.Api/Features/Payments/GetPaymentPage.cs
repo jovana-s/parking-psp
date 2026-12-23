@@ -21,6 +21,7 @@ public enum PaymentPageState
 
 public sealed record PaymentMethodOption(string Code, string DisplayName);
 
+/// <param name="Methods">The methods to choose from, or only the chosen one while its payment can still go on.</param>
 /// <param name="ReturnUrl">Where the customer goes back to the merchant; null while the payment can still go on.</param>
 public sealed record PaymentPageView(
     string MerchantName,
@@ -49,6 +50,7 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
                 t.Amount,
                 t.Currency,
                 t.Status,
+                t.PaymentMethodId,
                 t.ExpiresAt,
                 Merchant = db.Clients.Where(c => c.Id == t.ClientId)
                     .Select(c => new { c.Name, c.SuccessUrl, c.FailedUrl, c.ErrorUrl })
@@ -73,11 +75,14 @@ public sealed class GetPaymentPageHandler(PspDbContext db, AvailablePaymentMetho
             _ => PaymentPageState.Expired,
         };
 
-        IReadOnlyList<PaymentMethodOption> methods = state == PaymentPageState.ChooseMethod
-            ? (await availableMethods.For(page.ClientId, page.Currency, ct))
-                .Select(m => new PaymentMethodOption(m.Code, m.DisplayName))
-                .ToList()
-            : [];
+        // Before the deadline the customer can choose a method, or go on with the one already chosen.
+        IReadOnlyList<PaymentMethodOption> methods =
+            state is PaymentPageState.ChooseMethod or PaymentPageState.InProgress && now < page.ExpiresAt
+                ? (await availableMethods.For(page.ClientId, page.Currency, ct))
+                    .Where(m => page.PaymentMethodId is null || m.Id == page.PaymentMethodId)
+                    .Select(m => new PaymentMethodOption(m.Code, m.DisplayName))
+                    .ToList()
+                : [];
 
         // The same addresses the merchant agreed on at registration; the redirect only says which order it was.
         var returnBase = state switch

@@ -11,6 +11,6 @@ public enum TransactionEventSource
     PaymentCallback,
     /// <summary>The PSP asked the payment service for the status (fallback when a callback is lost).</summary>
     StatusCheck,
-    /// <summary>A background job of the PSP (e.g. expiry of a transaction without a chosen method).</summary>
+    /// <summary>The PSP itself: a background job (e.g. expiry), or a payment service that refused to open the payment.</summary>
     System,
 }

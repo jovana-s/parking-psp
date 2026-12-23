@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Domain;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Infrastructure.Security;
 

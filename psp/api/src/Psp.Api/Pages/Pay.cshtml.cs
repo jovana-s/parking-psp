@@ -52,8 +52,13 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
             return Page();
         }
 
-        return result.IsSuccess && result.Value.RedirectUrl is { } paymentPlace
-            ? Redirect(paymentPlace.AbsoluteUri)
-            : RedirectToPage(new { token });
+        if (result.IsSuccess && result.Value.RedirectUrl is { } paymentPlace)
+        {
+            // 303: the browser opens the next page with GET and never sends this form there.
+            Response.Headers.Location = paymentPlace.AbsoluteUri;
+            return StatusCode(StatusCodes.Status303SeeOther);
+        }
+
+        return RedirectToPage(new { token });
     }
 }

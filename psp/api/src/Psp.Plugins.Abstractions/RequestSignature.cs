@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Psp.Api.Infrastructure.Security;
+namespace Psp.Plugins.Abstractions;
 
 /// <summary>
 /// HMAC-SHA256 request signatures, as defined in the API contracts with merchants and with the bank.
-/// This is the PSP's own implementation; the contracts' test vectors prove it computes the same as the other side.
+/// This is the one implementation of the PSP, used by the core and by the plug-ins; the contracts' test vectors prove it
+/// computes the same as the other side.
 /// </summary>
 public static class RequestSignature
 {

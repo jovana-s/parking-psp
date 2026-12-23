@@ -43,6 +43,12 @@
   <data name="InProgress" xml:space="preserve">
     <value>Plaćanje je u toku.</value>
   </data>
+  <data name="ContinueHint" xml:space="preserve">
+    <value>Ako niste završili plaćanje, možete da ga nastavite.</value>
+  </data>
+  <data name="Continue" xml:space="preserve">
+    <value>Nastavi plaćanje</value>
+  </data>
   <data name="Paid" xml:space="preserve">
     <value>Plaćanje je uspešno.</value>
   </data>

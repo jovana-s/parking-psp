@@ -43,6 +43,14 @@ public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
         }
     }
 
+    public async Task SaveAnswer(BankRequest request, string paymentId, Uri paymentUrl, CancellationToken ct)
+    {
+        // Parallel requests get the same payment from the bank, so it does not matter which one is saved last.
+        request.PaymentId = paymentId;
+        request.PaymentUrl = paymentUrl.AbsoluteUri;
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>Six digits, from 000001 to 999999 and then from the beginning.</summary>
     public static string ToStan(long number) => ((number - 1) % MaxStan + 1).ToString("D6");
 

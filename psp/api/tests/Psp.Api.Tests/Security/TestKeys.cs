@@ -14,6 +14,9 @@ public static class TestKeys
     // Bytes 0x60-0x7f.
     public const string NextMasterKey = "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=";
 
+    // Bytes 0x00-0x1f, as in the contract with the bank.
+    public const string BankSecret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
     public static SecretProtector Protector(string currentKeyId = CurrentKeyId, params (string Id, string Key)[] keys) =>
         new(Options.Create(new SecretEncryptionOptions
         {

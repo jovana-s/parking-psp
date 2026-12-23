@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Features.Merchants;
 using Psp.Api.Features.Payments;
@@ -31,6 +32,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
 
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly FakePaymentPlugin _card = new("CARD");
+    private readonly LogCollector _logs = new();
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private IssuedApiKey _key = null!;
@@ -41,11 +43,14 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         {
             host.UseEnvironment("Production");
             host.UseSetting("ConnectionStrings:Default", database.ConnectionString);
+            host.UseSetting("Bank:KeyId", "psp-001-test");
+            host.UseSetting("Bank:Secret", TestKeys.BankSecret);
             host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(_clock);
+                services.AddSingleton<ILoggerProvider>(_logs);
                 services.RemoveAll<IPaymentMethodPlugin>();
                 services.AddSingleton<IPaymentMethodPlugin>(_card);
                 services.AddSingleton<IPaymentMethodPlugin>(new FakePaymentPlugin("QR_IPS"));
@@ -161,6 +166,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         var first = await Submit(paymentPath, "CARD", antiforgeryToken);
         var repeated = await Submit(paymentPath, "CARD", antiforgeryToken);
 
+        Assert.Equal(HttpStatusCode.SeeOther, first.StatusCode);
         Assert.Equal("https://bank.test/pay/123", first.Headers.Location?.OriginalString);
         Assert.Equal("https://bank.test/pay/123", repeated.Headers.Location?.OriginalString);
 
@@ -171,7 +177,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_failing_plugin_leaves_the_payment_waiting_and_the_page_working()
+    public async Task After_a_failing_plugin_the_payment_waits_and_can_be_continued()
     {
         var (orderId, paymentPath) = await OpenTransaction();
         _card.OnStart = _ => throw new HttpRequestException("The bank is down.");
@@ -180,6 +186,35 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
 
         Assert.Equal(paymentPath, response.Headers.Location?.OriginalString);
         Assert.Equal(TransactionStatus.AwaitingPayment, (await LoadTransaction(orderId)).Status);
+        Assert.Contains(Text("Continue"), await _client.GetStringAsync(paymentPath));
+    }
+
+    [Fact]
+    public async Task A_final_refusal_ends_the_payment_and_the_customer_can_go_back_to_the_merchant()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+        _card.OnStart = _ => PaymentStart.Rejected("The bank refused the payment: merchant_inactive.");
+
+        await ChooseMethod(paymentPath, "CARD");
+
+        var transaction = await LoadTransaction(orderId);
+        Assert.Equal(TransactionStatus.Error, transaction.Status);
+        Assert.Contains(transaction.Events, e => e is { ToStatus: TransactionStatus.Error, Details: "The bank refused the payment: merchant_inactive." });
+        Assert.Contains($"https://merchant.test/error?merchantOrderId={orderId}", await _client.GetStringAsync(paymentPath));
+    }
+
+    [Fact]
+    public async Task The_key_to_the_payment_page_is_never_logged()
+    {
+        var (_, paymentPath) = await OpenTransaction();
+        _card.OnStart = _ => throw new HttpRequestException("The payment service is down.");
+
+        await _client.GetAsync(paymentPath);
+        await ChooseMethod(paymentPath, "CARD");
+
+        var token = paymentPath.Split('/')[^1];
+        Assert.NotEmpty(_logs.Messages);
+        Assert.DoesNotContain(_logs.Messages, message => message.Contains(token));
     }
 
     [Fact]

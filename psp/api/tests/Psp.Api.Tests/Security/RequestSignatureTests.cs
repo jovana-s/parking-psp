@@ -1,5 +1,6 @@
 using System.Text;
 using Psp.Api.Infrastructure.Security;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Tests.Security;
 

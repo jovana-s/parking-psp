@@ -13,6 +13,7 @@ using Psp.Api.Infrastructure.Security;
 using Psp.Api.Tests.Persistence;
 using Psp.Api.Tests.Security;
 using Psp.Domain;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Tests.Transactions;
 
@@ -34,6 +35,8 @@ public sealed class InitTransactionTests(DatabaseFixture database) : IAsyncLifet
         {
             host.UseEnvironment("Production");
             host.UseSetting("ConnectionStrings:Default", database.ConnectionString);
+            host.UseSetting("Bank:KeyId", "psp-001-test");
+            host.UseSetting("Bank:Secret", TestKeys.BankSecret);
             host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
             host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));

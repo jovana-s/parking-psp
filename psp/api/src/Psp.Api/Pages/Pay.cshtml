@@ -44,6 +44,13 @@
 
     case PaymentPageState.InProgress:
         <p>@Text["InProgress"]</p>
+        @foreach (var method in payment.Methods)
+        {
+            <p class="muted">@Text["ContinueHint"]</p>
+            <form method="post" class="methods">
+                <button type="submit" name="method" value="@method.Code">@Text["Continue"]</button>
+            </form>
+        }
         break;
 
     case PaymentPageState.Paid:

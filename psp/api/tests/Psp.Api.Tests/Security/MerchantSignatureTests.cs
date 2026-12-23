@@ -15,6 +15,7 @@ using Psp.Api.Infrastructure.Security;
 using Psp.Api.Tests.Persistence;
 using Psp.Domain;
 using static Psp.Api.Tests.Security.RequestSignatureTests;
+using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Tests.Security;
 
