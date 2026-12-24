@@ -16,6 +16,8 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
     // The customers are in Serbia; the time is shown in their local time.
     private static readonly TimeZoneInfo CustomerTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
 
+    private const int ReturnAfterSeconds = 3;
+
     private IReadOnlySet<string> _wrongFields = new HashSet<string>();
 
     public PaymentPageView? Payment { get; private set; }
@@ -60,6 +62,13 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
         LocalDeadline = TimeZoneInfo.ConvertTimeFromUtc(Payment.ExpiresAt, CustomerTimeZone);
         MinutesLeft = (int)Math.Ceiling(Math.Max(0, left.TotalMinutes));
         MillisecondsLeft = (long)Math.Max(0, left.TotalMilliseconds);
+
+        // After the outcome the customer reads it here and is then taken back to the PSP. This is a new visit and not a redirect
+        // of the form, because the page's policy (form-action) lets the form with the card data end only on the bank.
+        if (Payment.State is PaymentPageState.Paid or PaymentPageState.Declined or PaymentPageState.Expired)
+        {
+            Response.Headers["Refresh"] = $"{ReturnAfterSeconds}; url={Payment.ReturnUrl}";
+        }
     }
 
     /// <summary>

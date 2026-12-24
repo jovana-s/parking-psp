@@ -78,3 +78,6 @@
         <p class="danger">@Text["Expired"]</p>
         break;
 }
+
+@* Also before the payment, for a customer who gives up: the PSP offers to continue until the deadline. *@
+<p class="hint"><a href="@payment.ReturnUrl">@Text["Back"]</a></p>

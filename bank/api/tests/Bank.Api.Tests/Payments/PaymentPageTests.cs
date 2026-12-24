@@ -112,9 +112,13 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal(PagePath, response.Headers.Location?.OriginalString);
-        var html = await _client.GetStringAsync(PagePath);
+        var page = await _client.GetAsync(PagePath);
+        var html = await page.Content.ReadAsStringAsync();
         Assert.Contains(Text("Declined"), html);
         Assert.DoesNotContain("<form", html);
+
+        // The browser goes on to the address the PSP registered, which does not say how the payment ended.
+        Assert.Equal($"3; url=https://psp.test/return?paymentId={_paymentId}", page.Headers.GetValues("Refresh").Single());
     }
 
     [Fact]

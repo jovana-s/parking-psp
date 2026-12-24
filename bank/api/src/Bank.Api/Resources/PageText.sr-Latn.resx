@@ -73,6 +73,9 @@
   <data name="Expired" xml:space="preserve">
     <value>Rok za plaćanje je istekao. Ništa nije naplaćeno.</value>
   </data>
+  <data name="Back" xml:space="preserve">
+    <value>Nazad na stranicu za plaćanje</value>
+  </data>
   <data name="Footer" xml:space="preserve">
     <value>Podatke o kartici vidi samo banka. CVV se nigde ne čuva.</value>
   </data>

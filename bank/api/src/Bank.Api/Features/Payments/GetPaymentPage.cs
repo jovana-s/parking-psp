@@ -18,7 +18,9 @@ public enum PaymentPageState
     Expired,
 }
 
-public sealed record PaymentPageView(string MerchantName, decimal Amount, string Currency, DateTime ExpiresAt, PaymentPageState State);
+/// <param name="ReturnUrl">Where the customer goes back to the PSP: the address the PSP registered, with the payment ID.</param>
+public sealed record PaymentPageView(
+    string MerchantName, decimal Amount, string Currency, DateTime ExpiresAt, PaymentPageState State, string ReturnUrl);
 
 /// <summary>
 /// Reads the payment behind a payment page address. The payment ID in the address is the only key: it is random
@@ -34,7 +36,9 @@ public sealed class GetPaymentPageHandler(BankDbContext db, TimeProvider clock)
             .Select(p => new
             {
                 Payment = p,
-                MerchantName = db.Merchants.Where(m => m.Id == p.MerchantRef).Select(m => m.Name).Single(),
+                Merchant = db.Merchants.Where(m => m.Id == p.MerchantRef)
+                    .Select(m => new { m.Name, PspReturnUrl = m.PspClient.ReturnUrl })
+                    .Single(),
             })
             .SingleOrDefaultAsync(ct);
 
@@ -53,6 +57,10 @@ public sealed class GetPaymentPageHandler(BankDbContext db, TimeProvider clock)
             _ => PaymentPageState.Expired,
         };
 
-        return new PaymentPageView(page.MerchantName, payment.Amount, payment.Currency, payment.ExpiresAt, state);
+        // The outcome is not in the address: the PSP learns it only from the signed callback.
+        var pspReturnUrl = page.Merchant.PspReturnUrl;
+        var returnUrl = $"{pspReturnUrl}{(pspReturnUrl.Contains('?') ? '&' : '?')}paymentId={Uri.EscapeDataString(paymentId)}";
+
+        return new PaymentPageView(page.Merchant.Name, payment.Amount, payment.Currency, payment.ExpiresAt, state, returnUrl);
     }
 }
