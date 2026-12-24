@@ -40,6 +40,7 @@ builder.Services.AddScoped<OpenAccountHandler>();
 builder.Services.AddScoped<IssueCardHandler>();
 builder.Services.AddScoped<OpenPaymentHandler>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
+builder.Services.AddScoped<PayByCardHandler>();
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
 builder.Services.AddRazorPages();

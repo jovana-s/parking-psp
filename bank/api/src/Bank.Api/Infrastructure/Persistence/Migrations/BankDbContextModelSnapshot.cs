@@ -74,6 +74,71 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bank.Domain.BankTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AcquirerTimestamp")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("acquirer_timestamp");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CardId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("card_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("DeclineReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("decline_reason");
+
+                    b.Property<Guid>("GlobalTransactionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("global_transaction_id");
+
+                    b.Property<Guid?>("PayerAccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("payer_account_id");
+
+                    b.Property<Guid>("PaymentRequestId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("payment_request_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CardId");
+
+                    b.HasIndex("GlobalTransactionId")
+                        .IsUnique();
+
+                    b.HasIndex("PayerAccountId");
+
+                    b.HasIndex("PaymentRequestId")
+                        .IsUnique();
+
+                    b.ToTable("bank_transactions", (string)null);
+                });
+
             modelBuilder.Entity("Bank.Domain.Card", b =>
                 {
                     b.Property<Guid>("Id")
@@ -143,6 +208,46 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("cards", (string)null);
+                });
+
+            modelBuilder.Entity("Bank.Domain.Hold", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BankTransactionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("bank_transaction_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("BankTransactionId")
+                        .IsUnique();
+
+                    b.ToTable("holds", (string)null);
                 });
 
             modelBuilder.Entity("Bank.Domain.Merchant", b =>
@@ -372,6 +477,25 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("psp_client_keys", (string)null);
                 });
 
+            modelBuilder.Entity("Bank.Domain.BankTransaction", b =>
+                {
+                    b.HasOne("Bank.Domain.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Bank.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("PayerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Bank.Domain.PaymentRequest", null)
+                        .WithOne()
+                        .HasForeignKey("Bank.Domain.BankTransaction", "PaymentRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Bank.Domain.Card", b =>
                 {
                     b.HasOne("Bank.Domain.Account", "Account")
@@ -381,6 +505,21 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("Bank.Domain.Hold", b =>
+                {
+                    b.HasOne("Bank.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Bank.Domain.BankTransaction", null)
+                        .WithOne()
+                        .HasForeignKey("Bank.Domain.Hold", "BankTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Bank.Domain.Merchant", b =>

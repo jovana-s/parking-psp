@@ -92,4 +92,18 @@ public sealed class PaymentRequest
             CreatedAt = now,
         };
     }
+
+    /// <summary>Whether the only attempt can still be made.</summary>
+    public bool CanBePaid(DateTime now) => Status == PaymentRequestStatus.Created && now < ExpiresAt;
+
+    /// <summary>Uses the only attempt. The outcome cannot be changed afterwards.</summary>
+    public void Finish(bool approved, DateTime now)
+    {
+        if (!CanBePaid(now))
+        {
+            throw new InvalidOperationException($"A payment request with status {Status} and deadline {ExpiresAt:O} cannot be paid at {now:O}.");
+        }
+
+        Status = approved ? PaymentRequestStatus.Completed : PaymentRequestStatus.Failed;
+    }
 }

@@ -30,8 +30,6 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
 
     public string? Expiry { get; private set; }
 
-    public bool IsAccepted { get; private set; }
-
     public bool IsWrong(string field) => _wrongFields.Contains(field);
 
     public string AriaInvalid(string field) => IsWrong(field) ? "true" : "false";
@@ -64,7 +62,12 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
         MillisecondsLeft = (long)Math.Max(0, left.TotalMilliseconds);
     }
 
-    public async Task<IActionResult> OnPostAsync(string paymentId, [FromForm] CardForm form, CancellationToken ct)
+    /// <summary>
+    /// Pays with the entered card. The customer is then sent back to this page (Post/Redirect/Get), which shows the outcome:
+    /// refreshing it never sends the card data again.
+    /// </summary>
+    public async Task<IActionResult> OnPostAsync(
+        string paymentId, [FromForm] CardForm form, [FromServices] PayByCardHandler payByCard, CancellationToken ct)
     {
         await OnGetAsync(paymentId, ct);
         if (Payment is { State: not PaymentPageState.EnterCard })
@@ -74,9 +77,14 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
         }
 
         _wrongFields = form.Validate(clock.GetUtcNow().UtcDateTime, out var card);
-        HolderName = form.HolderName;
-        Expiry = form.Expiry;
-        IsAccepted = card is not null;
-        return Page();
+        if (Payment is null || card is null)
+        {
+            HolderName = form.HolderName;
+            Expiry = form.Expiry;
+            return Page();
+        }
+
+        await payByCard.Handle(paymentId, card, ct);
+        return RedirectToPage(new { paymentId });
     }
 }

@@ -61,9 +61,6 @@
   <data name="OneAttempt" xml:space="preserve">
     <value>Imate jedan pokušaj plaćanja. Greška u kucanju ga ne troši.</value>
   </data>
-  <data name="DataAccepted" xml:space="preserve">
-    <value>Podaci su ispravno uneti. Naplata još nije uključena.</value>
-  </data>
   <data name="InProgress" xml:space="preserve">
     <value>Plaćanje je u toku.</value>
   </data>

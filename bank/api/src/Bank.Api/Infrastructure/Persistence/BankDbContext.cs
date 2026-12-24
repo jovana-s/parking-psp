@@ -12,6 +12,8 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
     public DbSet<Merchant> Merchants => Set<Merchant>();
     public DbSet<Card> Cards => Set<Card>();
     public DbSet<PaymentRequest> PaymentRequests => Set<PaymentRequest>();
+    public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<Hold> Holds => Set<Hold>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -96,6 +98,29 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasIndex(x => new { x.MerchantRef, x.Stan, x.PspTimestamp }).IsUnique();
 
             e.HasOne<Merchant>().WithMany().HasForeignKey(x => x.MerchantRef);
+        });
+
+        b.Entity<BankTransaction>(e =>
+        {
+            e.ToTable("bank_transactions");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<BankTransactionStatus>>().HasMaxLength(20);
+            e.Property(x => x.DeclineReason).HasConversion<UpperSnakeEnumConverter<DeclineReason>>().HasMaxLength(30);
+            e.HasIndex(x => x.GlobalTransactionId).IsUnique();
+            // At most one outcome per payment request (also a unique index), so it can never be charged twice.
+            e.HasOne<PaymentRequest>().WithOne().HasForeignKey<BankTransaction>(x => x.PaymentRequestId);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.PayerAccountId);
+            e.HasOne<Card>().WithMany().HasForeignKey(x => x.CardId);
+        });
+
+        b.Entity<Hold>(e =>
+        {
+            e.ToTable("holds");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<HoldStatus>>().HasMaxLength(20);
+            e.HasOne<BankTransaction>().WithOne().HasForeignKey<Hold>(x => x.BankTransactionId);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
         });
 
         // Deletes are restricted everywhere: payment data is never removed by a cascade.

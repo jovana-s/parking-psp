@@ -29,11 +29,6 @@
             <li data-brand="dina"><img src="~/cards/dina.svg" alt="Dina" width="56" height="36" /></li>
         </ul>
 
-        @if (Model.IsAccepted)
-        {
-            <p class="success">@Text["DataAccepted"]</p>
-        }
-
         @* The card number and the CVV are never written back into the page, not even after a mistake. *@
         <form method="post" id="card-form" novalidate data-ms-left="@Model.MillisecondsLeft">
             <label for="pan">@Text["Pan"]</label>

@@ -103,8 +103,18 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Contains("value=\"Ana Anic\"", html); // typed again only what is sensitive
         AssertNoCardData(html);
         Assert.Equal(PaymentRequestStatus.Created, await Status());
+    }
 
-        Assert.Contains(Text("DataAccepted"), await (await Submit()).Content.ReadAsStringAsync());
+    [Fact]
+    public async Task After_an_attempt_the_customer_is_sent_back_to_the_page_with_the_outcome()
+    {
+        var response = await Submit(); // a correctly written number of a card that does not exist
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(PagePath, response.Headers.Location?.OriginalString);
+        var html = await _client.GetStringAsync(PagePath);
+        Assert.Contains(Text("Declined"), html);
+        Assert.DoesNotContain("<form", html);
     }
 
     [Fact]
@@ -133,9 +143,9 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
     [Fact]
     public async Task Card_data_and_the_payment_address_are_never_logged()
     {
-        await Submit();
         await Submit(expiry: "x");
         await Submit(antiforgeryToken: "");
+        await Submit();
 
         Assert.NotEmpty(_logs.Messages);
         Assert.All(_logs.Messages, message =>
