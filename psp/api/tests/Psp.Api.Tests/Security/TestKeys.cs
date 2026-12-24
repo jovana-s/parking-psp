@@ -17,6 +17,9 @@ public static class TestKeys
     // Bytes 0x00-0x1f, as in the contract with the bank.
     public const string BankSecret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
+    // Bytes 0x20-0x3f.
+    public const string BankCallbackSecret = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=";
+
     public static SecretProtector Protector(string currentKeyId = CurrentKeyId, params (string Id, string Key)[] keys) =>
         new(Options.Create(new SecretEncryptionOptions
         {

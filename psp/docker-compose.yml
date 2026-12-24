@@ -36,6 +36,7 @@ services:
       Bank__BaseUrl: "http://host.docker.internal:5103"
       Bank__KeyId: "${PSP_BANK_KEY_ID:?Set PSP_BANK_KEY_ID in .env}"
       Bank__Secret: "${PSP_BANK_SECRET:?Set PSP_BANK_SECRET in .env}"
+      Bank__CallbackSecret: "${PSP_BANK_CALLBACK_SECRET:?Set PSP_BANK_CALLBACK_SECRET in .env}"
     depends_on:
       psp-db:
         condition: service_healthy

@@ -45,6 +45,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting("ConnectionStrings:Default", database.ConnectionString);
             host.UseSetting("Bank:KeyId", "psp-001-test");
             host.UseSetting("Bank:Secret", TestKeys.BankSecret);
+            host.UseSetting("Bank:CallbackSecret", TestKeys.BankCallbackSecret);
             host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
             host.ConfigureTestServices(services =>

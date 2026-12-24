@@ -43,6 +43,11 @@ public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
         }
     }
 
+    /// <summary>Finds a request by the key the bank knows the payment by.</summary>
+    public Task<BankRequest?> Find(string bankMerchantId, string stan, DateTime pspTimestamp, CancellationToken ct) =>
+        db.BankRequests.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.BankMerchantId == bankMerchantId && r.Stan == stan && r.PspTimestamp == pspTimestamp, ct);
+
     public async Task SaveAnswer(BankRequest request, string paymentId, Uri paymentUrl, CancellationToken ct)
     {
         // Parallel requests get the same payment from the bank, so it does not matter which one is saved last.

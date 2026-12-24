@@ -42,6 +42,7 @@ builder.Services.AddScoped<InitTransactionHandler>();
 builder.Services.AddScoped<AvailablePaymentMethods>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<ChoosePaymentMethodHandler>();
+builder.Services.AddScoped<IPaymentOutcomes, ReportPaymentOutcomeHandler>();
 
 // The ways to pay: a new one is a new project and one line here.
 builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
@@ -49,6 +50,7 @@ builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
 builder.Services.AddDbContext<BankDbContext>(options => BankDbContext.Configure(options, connectionString));
 builder.Services.AddScoped<BankRequestStore>();
 builder.Services.AddScoped<BankPayments>();
+builder.Services.AddScoped<BankCallbackHandler>();
 builder.Services
     .AddOptions<BankOptions>()
     .Bind(builder.Configuration.GetSection(BankOptions.SectionName))
@@ -105,6 +107,7 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.MapTransactionEndpoints();
+app.MapBankCallbacks();
 app.MapRazorPages();
 
 app.Run();
