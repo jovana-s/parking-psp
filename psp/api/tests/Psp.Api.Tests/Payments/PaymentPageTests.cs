@@ -260,6 +260,19 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_key_to_the_payment_page_is_not_logged_when_the_page_fails()
+    {
+        await using var broken = _factory.WithWebHostBuilder(host =>
+            host.UseSetting("ConnectionStrings:Default", "Server=127.0.0.1;Port=1;Database=x;User=x;Password=x;"));
+
+        var response = await broken.CreateClient().GetAsync("/pay/secret-token-123");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains(_logs.Messages, message => message.Contains("failed with status 500"));
+        Assert.DoesNotContain(_logs.Messages, message => message.Contains("secret-token-123"));
+    }
+
+    [Fact]
     public async Task A_method_is_available_only_with_a_plugin_that_accepts_the_currency()
     {
         var (orderId, _) = await OpenTransaction();

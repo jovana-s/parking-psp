@@ -22,8 +22,11 @@ public sealed class GlobalExceptionHandler(
         var level = status >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning;
         // The same ID is in the response, so a reported error can be found in the log.
         var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
-        logger.Log(level, exception, "{Method} {Path} failed with status {Status} (traceId {TraceId})",
-            context.Request.Method, context.Request.Path, status, traceId);
+        // The route instead of the address: the address of a payment page contains the token that gives access to it.
+        var endpoint = context.Features.Get<IExceptionHandlerFeature>()?.Endpoint as RouteEndpoint;
+        var route = endpoint?.RoutePattern.RawText ?? "unknown route";
+        logger.Log(level, exception, "{Method} {Route} failed with status {Status} (traceId {TraceId})",
+            context.Request.Method, route, status, traceId);
 
         context.Response.StatusCode = status;
 
