@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -16,13 +17,36 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
     // The customers are in Serbia; the time is shown in their local time.
     private static readonly TimeZoneInfo CustomerTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
 
+    private const int CheckAgainSeconds = 3;
+
     public PaymentPageView? Payment { get; private set; }
 
     public DateTime LocalDeadline { get; private set; }
 
     public int MinutesLeft { get; private set; }
 
-    public async Task OnGetAsync(string token, CancellationToken ct)
+    /// <param name="returned">
+    /// The customer comes back from the place of payment: they go on to the merchant as soon as the outcome is known. Until
+    /// then the page asks again every few seconds. Without it the page only shows the state (e.g. the link was opened again).
+    /// </param>
+    public async Task<IActionResult> OnGetAsync(string token, bool returned, CancellationToken ct)
+    {
+        await Load(token, ct);
+        if (returned && Payment?.ReturnUrl is { } merchant)
+        {
+            return Redirect(merchant);
+        }
+
+        // While the payment can go on the outcome may still come; methods are offered only until the deadline.
+        if (returned && Payment is { State: PaymentPageState.InProgress, Methods.Count: > 0 })
+        {
+            Response.Headers["Refresh"] = CheckAgainSeconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return Page();
+    }
+
+    private async Task Load(string token, CancellationToken ct)
     {
         // The token is a secret of this one payment: the page must not be cached or passed on in the Referer header.
         Response.Headers.CacheControl = "no-store";
@@ -48,7 +72,7 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
         var result = await chooser.Handle(new ChoosePaymentMethodCommand(token, method), ct);
         if (result.Error?.Type == ErrorType.NotFound)
         {
-            await OnGetAsync(token, ct);
+            await Load(token, ct);
             return Page();
         }
 

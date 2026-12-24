@@ -31,6 +31,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=psp-db;Port=3306;Database=${PSP_DB_NAME:-psp};User=${PSP_DB_USER:-psp_app};Password=${PSP_DB_PASSWORD};"
+      # Merchants registered with a localhost address run on the host, not in this container.
+      Webhooks__LocalhostAlias: "host.docker.internal"
       SecretEncryption__Keys__v1: "${PSP_ENCRYPTION_KEY_V1:?Set PSP_ENCRYPTION_KEY_V1 in .env}"
       # The bank runs on the host or in its own compose project, so it is reached through the host.
       Bank__BaseUrl: "http://host.docker.internal:5103"

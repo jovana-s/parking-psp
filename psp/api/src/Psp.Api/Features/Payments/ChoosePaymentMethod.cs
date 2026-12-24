@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
+using Psp.Api.Features.Webhooks;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
@@ -21,6 +22,7 @@ public sealed class ChoosePaymentMethodHandler(
     AvailablePaymentMethods availableMethods,
     SecretProtector protector,
     AmountSigner amountSigner,
+    WebhookOutbox webhooks,
     TimeProvider clock,
     ILogger<ChoosePaymentMethodHandler> logger)
 {
@@ -72,6 +74,11 @@ public sealed class ChoosePaymentMethodHandler(
         var result = refusal.Outcome == PaymentStartOutcome.Expired
             ? transaction.Expire(TransactionEventSource.System, now)
             : transaction.MarkError(refusal.Reason!, TransactionEventSource.System, now);
+        if (result == TransitionResult.Applied)
+        {
+            await webhooks.AddStatusChange(transaction, now, ct);
+        }
+
         await db.SaveChangesAsync(ct);
         await dbTransaction.CommitAsync(ct);
 

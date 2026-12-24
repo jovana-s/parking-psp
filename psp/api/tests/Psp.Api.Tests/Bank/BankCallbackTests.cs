@@ -30,6 +30,7 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly string _bankMerchantId = $"BANK-{Guid.NewGuid():N}";
     private readonly Guid _globalId = Guid.NewGuid();
+    private readonly string _paymentId = Guid.NewGuid().ToString("N");
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private Guid _transactionId;
@@ -47,7 +48,7 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
             host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
         });
-        _client = _factory.CreateClient();
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         _transactionId = await CreateWaitingTransaction();
     }
 
@@ -64,6 +65,13 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Equal((TransactionStatus.Success, _globalId.ToString()), (transaction.Status, transaction.GlobalTransactionId));
         Assert.Equal(Now.AddMinutes(-1).UtcDateTime, transaction.AcquirerTimestamp); // the bank's time, not the PSP's
         Assert.Single(transaction.Events, e => e is { ToStatus: TransactionStatus.Success, Source: TransactionEventSource.PaymentCallback });
+
+        // One message for the merchant, with the transaction object from the contract.
+        await using var db = database.CreateContext();
+        var webhook = await db.WebhookMessages.SingleAsync(m => m.TransactionId == _transactionId);
+        Assert.Equal(
+            $$$"""{"eventId":"{{{webhook.Id}}}","eventType":"transaction.status_changed","occurredAt":"2026-12-24T10:00:00.123Z","transaction":{"transactionId":"{{{_transactionId}}}","merchantOrderId":"{{{transaction.MerchantOrderId}}}","status":"SUCCESS","amount":110.00,"currency":"RSD","paymentMethod":"CARD","globalTransactionId":"{{{_globalId}}}","acquirerTimestamp":"2026-12-24T09:59:00.123Z","expiresAt":"2026-12-24T10:10:00.123Z","refund":null}}""",
+            webhook.Payload);
     }
 
     [Fact]
@@ -144,10 +152,30 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Equal(TransactionStatus.Failed, (await LoadTransaction()).Status);
     }
 
+    [Fact]
+    public async Task A_returning_customer_waits_for_the_outcome_and_then_goes_to_the_merchant()
+    {
+        var page = (await _client.GetAsync($"/payments/return?paymentId={_paymentId}")).Headers.Location!.OriginalString;
+
+        // The return itself says nothing about the outcome, so nothing changes until the bank confirms it.
+        var waiting = await _client.GetAsync(page);
+        Assert.Equal((HttpStatusCode.OK, "3"), (waiting.StatusCode, waiting.Headers.GetValues("Refresh").Single()));
+        Assert.Equal(TransactionStatus.AwaitingPayment, (await LoadTransaction()).Status);
+
+        await Send(Body());
+        var finished = await _client.GetAsync(page);
+
+        var orderId = (await LoadTransaction()).MerchantOrderId;
+        Assert.Equal($"https://merchant.test/success?merchantOrderId={orderId}", finished.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/payments/return?paymentId=unknown")).StatusCode);
+    }
+
     private async Task AssertRefused(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        await using var db = database.CreateContext();
+        Assert.False(await db.WebhookMessages.AnyAsync(m => m.TransactionId == _transactionId));
         Assert.Equal(TransactionStatus.AwaitingPayment, (await LoadTransaction()).Status);
     }
 
@@ -159,7 +187,7 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
             merchantId = _bankMerchantId,
             stan,
             pspTimestamp = Now.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"),
-            paymentId = "q3Jx9vR2bT0kL8mN5pW1zA",
+            paymentId = _paymentId,
             status,
             globalTransactionId = _globalId,
             acquirerTimestamp = Now.AddMinutes(-1).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"),
@@ -215,6 +243,7 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
         bankDb.BankRequests.Add(new BankRequest
         {
             TransactionId = transaction.Id, BankMerchantId = _bankMerchantId, Stan = "004512", PspTimestamp = Now.UtcDateTime,
+            PaymentId = _paymentId,
         });
         await bankDb.SaveChangesAsync();
         return transaction.Id;

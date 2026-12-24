@@ -12,6 +12,7 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
     public DbSet<ClientPaymentMethod> ClientPaymentMethods => Set<ClientPaymentMethod>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<TransactionEvent> TransactionEvents => Set<TransactionEvent>();
+    public DbSet<WebhookMessage> WebhookMessages => Set<WebhookMessage>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -93,6 +94,21 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
             e.Property(x => x.ToStatus).HasConversion<UpperSnakeEnumConverter<TransactionStatus>>().HasMaxLength(20);
             e.Property(x => x.Source).HasConversion<UpperSnakeEnumConverter<TransactionEventSource>>().HasMaxLength(20);
             e.Property(x => x.Details).HasMaxLength(500);
+        });
+
+        b.Entity<WebhookMessage>(e =>
+        {
+            e.ToTable("webhook_outbox");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Payload).HasMaxLength(2000);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<WebhookStatus>>().HasMaxLength(20);
+
+            // For the background job: which merchants have due messages, and the due messages of one merchant.
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasIndex(x => new { x.ClientId, x.Status, x.NextAttemptAt });
+
+            e.HasOne<Transaction>().WithMany().HasForeignKey(x => x.TransactionId);
+            e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId);
         });
 
         SeedData.Apply(b);

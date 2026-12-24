@@ -57,6 +57,9 @@ namespace Psp.BankIntegration.Migrations
 
                     b.HasKey("TransactionId");
 
+                    b.HasIndex("PaymentId")
+                        .IsUnique();
+
                     b.HasIndex("BankMerchantId", "Stan", "PspTimestamp")
                         .IsUnique();
 

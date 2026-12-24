@@ -201,6 +201,8 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         var transaction = await LoadTransaction(orderId);
         Assert.Equal(TransactionStatus.Error, transaction.Status);
         Assert.Contains(transaction.Events, e => e is { ToStatus: TransactionStatus.Error, Details: "The bank refused the payment: merchant_inactive." });
+        await using var db = database.CreateContext();
+        Assert.Contains("\"status\":\"ERROR\"", (await db.WebhookMessages.SingleAsync(m => m.TransactionId == transaction.Id)).Payload);
         Assert.Contains($"https://merchant.test/error?merchantOrderId={orderId}", await _client.GetStringAsync(paymentPath));
     }
 

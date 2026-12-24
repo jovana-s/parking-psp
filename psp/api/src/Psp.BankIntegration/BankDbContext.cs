@@ -39,6 +39,9 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
 
             // The key the bank knows the payment by.
             e.HasIndex(x => new { x.BankMerchantId, x.Stan, x.PspTimestamp }).IsUnique();
+
+            // The bank sends the returning customer with this ID.
+            e.HasIndex(x => x.PaymentId).IsUnique();
         });
 
         b.Entity<StanCounter>(e =>

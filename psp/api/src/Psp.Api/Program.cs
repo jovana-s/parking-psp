@@ -8,6 +8,7 @@ using Psp.Api.Common;
 using Psp.Api.Features.Merchants;
 using Psp.Api.Features.Payments;
 using Psp.Api.Features.Transactions;
+using Psp.Api.Features.Webhooks;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 using Psp.BankIntegration;
@@ -35,6 +36,7 @@ builder.Services
     .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddMerchantSignatureAuthentication();
+builder.Services.AddWebhooks(builder.Configuration);
 
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
@@ -43,6 +45,7 @@ builder.Services.AddScoped<AvailablePaymentMethods>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<ChoosePaymentMethodHandler>();
 builder.Services.AddScoped<IPaymentOutcomes, ReportPaymentOutcomeHandler>();
+builder.Services.AddScoped<ICustomerReturns, CustomerReturns>();
 
 // The ways to pay: a new one is a new project and one line here.
 builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
@@ -108,6 +111,7 @@ app.MapGet("/health", async (PspDbContext db, CancellationToken ct) =>
 
 app.MapTransactionEndpoints();
 app.MapBankCallbacks();
+app.MapBankReturns();
 app.MapRazorPages();
 
 app.Run();

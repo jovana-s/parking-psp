@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Psp.Api.Features.Webhooks;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
@@ -6,9 +7,9 @@ using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Features.Payments;
 
-/// <summary>Saves how a payment ended: AWAITING_PAYMENT becomes SUCCESS or FAILED, together with its history row.</summary>
+/// <summary>Saves how a payment ended: AWAITING_PAYMENT becomes SUCCESS or FAILED, together with its history row and the message for the merchant.</summary>
 public sealed class ReportPaymentOutcomeHandler(
-    PspDbContext db, AmountSigner amountSigner, TimeProvider clock, ILogger<ReportPaymentOutcomeHandler> logger) : IPaymentOutcomes
+    PspDbContext db, AmountSigner amountSigner, WebhookOutbox webhooks, TimeProvider clock, ILogger<ReportPaymentOutcomeHandler> logger) : IPaymentOutcomes
 {
     public async Task<OutcomeReceipt> Report(PaymentOutcome outcome, CancellationToken ct)
     {
@@ -42,6 +43,11 @@ public sealed class ReportPaymentOutcomeHandler(
             logger.LogCritical("Outcome {GlobalTransactionId} (paid: {IsPaid}) contradicts transaction {TransactionId} with status {Status}",
                 outcome.GlobalTransactionId, outcome.IsPaid, transaction.Id, transaction.Status);
             return OutcomeReceipt.Conflict;
+        }
+
+        if (result == TransitionResult.Applied)
+        {
+            await webhooks.AddStatusChange(transaction, now, ct);
         }
 
         await db.SaveChangesAsync(ct);
