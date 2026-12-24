@@ -1,28 +1,38 @@
+using System.Globalization;
 using System.Text.Json;
 using Bank.Api.Common;
+using Bank.Api.Features.Accounts;
+using Bank.Api.Features.Cards;
+using Bank.Api.Features.Registration;
 
-namespace Bank.Api.Features.Registration;
+namespace Bank.Api.Features;
 
 /// <summary>
-/// Command line registration, until the bank administration exists. Runs instead of the web server:
+/// Commands of the bank operator, until the bank administration exists. Runs instead of the web server:
 /// <code>
 /// dotnet run --project src/Bank.Api -- register-psp --psp-id PSP-001 --name "Online PSP" --callback-url ... --return-url ... [--json]
 /// dotnet run --project src/Bank.Api -- issue-psp-key --psp-id PSP-001 [--json]
 /// dotnet run --project src/Bank.Api -- register-merchant --merchant-id BANK-MERCH-001 --name "Online parking" --psp-id PSP-001 --currency RSD [--json]
+/// dotnet run --project src/Bank.Api -- open-account --currency RSD --balance 10000 [--json]
+/// dotnet run --project src/Bank.Api -- issue-card --account-number ... --holder-name "Ana Anic" --brand VISA --expiry 12/29 [--json]
 /// </code>
-/// The secrets are printed once and never again: the bank keeps them only encrypted.
+/// Secrets, card numbers and CVVs are printed once and never again.
 /// </summary>
-public static class RegistrationCommands
+public static class BankCommands
 {
     private const string RegisterPsp = "register-psp";
     private const string IssueKey = "issue-psp-key";
     private const string RegisterMerchant = "register-merchant";
+    private const string OpenAccount = "open-account";
+    private const string IssueCard = "issue-card";
 
     private static readonly Dictionary<string, string[]> RequiredOptions = new()
     {
         [RegisterPsp] = ["psp-id", "name", "callback-url", "return-url"],
         [IssueKey] = ["psp-id"],
         [RegisterMerchant] = ["merchant-id", "name", "psp-id", "currency"],
+        [OpenAccount] = ["currency", "balance"],
+        [IssueCard] = ["account-number", "holder-name", "brand", "expiry"],
     };
 
     public static bool IsCommand(string[] args) => args.Length > 0 && RequiredOptions.ContainsKey(args[0]);
@@ -64,7 +74,7 @@ public static class RegistrationCommands
                 return Print(result, json, issued => [("key id", issued.KeyId), ("key secret", issued.Secret)]);
             }
 
-            default:
+            case RegisterMerchant:
             {
                 var command = new RegisterMerchantCommand(options["merchant-id"], options["name"], options["psp-id"], options["currency"]);
                 var result = await scope.ServiceProvider.GetRequiredService<RegisterMerchantHandler>().Handle(command, ct);
@@ -72,6 +82,35 @@ public static class RegistrationCommands
                     [
                         ("merchant id", registered.MerchantId),
                         ("account number", registered.AccountNumber),
+                    ]);
+            }
+
+            case OpenAccount:
+            {
+                if (!decimal.TryParse(options["balance"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var balance))
+                {
+                    return Usage("--balance is written as a number, e.g. 10000.00.");
+                }
+
+                var result = await scope.ServiceProvider.GetRequiredService<OpenAccountHandler>()
+                    .Handle(new OpenAccountCommand(options["currency"], balance), ct);
+                return Print(result, json, opened =>
+                    [
+                        ("account number", opened.AccountNumber),
+                        ("balance", string.Create(CultureInfo.InvariantCulture, $"{opened.Balance:0.00} {opened.Currency}")),
+                    ]);
+            }
+
+            default:
+            {
+                var command = new IssueCardCommand(options["account-number"], options["holder-name"], options["brand"], options["expiry"]);
+                var result = await scope.ServiceProvider.GetRequiredService<IssueCardHandler>().Handle(command, ct);
+                return Print(result, json, issued =>
+                    [
+                        ("card number", issued.Pan),
+                        ("holder name", issued.HolderName),
+                        ("expiry", issued.Expiry),
+                        ("cvv", issued.Cvv),
                     ]);
             }
         }
@@ -93,7 +132,7 @@ public static class RegistrationCommands
             return 0;
         }
 
-        Console.WriteLine("Done. Hand these values over now: secrets are shown only once and cannot be read again.");
+        Console.WriteLine("Done. Hand these values over now: secrets and card data are shown only once.");
         foreach (var (name, value) in values)
         {
             Console.WriteLine($"  {name,-16} {value}");

@@ -10,6 +10,7 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
     public DbSet<PspClientKey> PspClientKeys => Set<PspClientKey>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Merchant> Merchants => Set<Merchant>();
+    public DbSet<Card> Cards => Set<Card>();
     public DbSet<PaymentRequest> PaymentRequests => Set<PaymentRequest>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -65,6 +66,19 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasOne(x => x.PspClient).WithMany().HasForeignKey(x => x.PspClientId);
             // One account per merchant (also a unique index).
             e.HasOne(x => x.Account).WithOne().HasForeignKey<Merchant>(x => x.AccountId);
+        });
+
+        b.Entity<Card>(e =>
+        {
+            e.ToTable("cards");
+            e.Property(x => x.PanEncrypted).HasMaxLength(200);
+            e.Property(x => x.PanHash).HasMaxLength(64).IsFixedLength();
+            e.Property(x => x.Last4).HasMaxLength(4).IsFixedLength();
+            e.Property(x => x.HolderName).HasMaxLength(100);
+            e.Property(x => x.Brand).HasConversion<UpperSnakeEnumConverter<CardBrand>>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<CardStatus>>().HasMaxLength(20);
+            e.HasIndex(x => x.PanHash).IsUnique();
+            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId);
         });
 
         b.Entity<PaymentRequest>(e =>

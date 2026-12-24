@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using Bank.Api.Common;
+using Bank.Api.Features.Accounts;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +16,6 @@ public sealed record RegisteredMerchant(string MerchantId, string AccountNumber)
 /// <summary>Registers a merchant and opens its account, both in one database transaction.</summary>
 public sealed class RegisterMerchantHandler(BankDbContext db, TimeProvider clock)
 {
-    private static readonly string[] Currencies = ["RSD", "EUR"];
-
     public async Task<Result<RegisteredMerchant>> Handle(RegisterMerchantCommand command, CancellationToken ct)
     {
         if (Validate(command) is { } invalid)
@@ -32,14 +30,7 @@ public sealed class RegisterMerchantHandler(BankDbContext db, TimeProvider clock
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var account = new Account
-        {
-            Id = Guid.CreateVersion7(now),
-            AccountNumber = AccountNumber.Create(RandomNumber()),
-            Currency = command.Currency,
-            AccountType = AccountType.Merchant,
-            CreatedAt = now,
-        };
+        var account = AccountRules.Create(AccountType.Merchant, command.Currency, now);
         db.Merchants.Add(new Merchant
         {
             Id = Guid.CreateVersion7(now),
@@ -71,14 +62,11 @@ public sealed class RegisterMerchantHandler(BankDbContext db, TimeProvider clock
                 "The merchant ID must have 3 to 32 capital letters, digits and hyphens, e.g. BANK-MERCH-001.");
         }
 
-        if (!Currencies.Contains(command.Currency))
+        if (!AccountRules.Currencies.Contains(command.Currency))
         {
-            return new Error(ErrorType.Validation, "currency_not_supported", $"The currency must be one of: {string.Join(", ", Currencies)}.");
+            return AccountRules.CurrencyNotSupported;
         }
 
         return RegistrationRules.CheckName(command.Name);
     }
-
-    // 13 random digits. A repeated number is almost impossible, and the unique index would refuse it.
-    private static long RandomNumber() => long.Parse(RandomNumberGenerator.GetString("0123456789", 13));
 }

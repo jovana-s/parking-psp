@@ -41,7 +41,6 @@ public sealed class HealthTests(DatabaseFixture database)
         {
             host.UseEnvironment("Production");
             host.UseSetting("ConnectionStrings:Default", connectionString);
-            host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
-            host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
+            TestKeys.Configure(host);
         });
 }

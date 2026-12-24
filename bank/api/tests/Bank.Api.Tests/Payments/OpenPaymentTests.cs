@@ -37,8 +37,7 @@ public sealed class OpenPaymentTests(DatabaseFixture database) : IAsyncLifetime
         {
             host.UseEnvironment("Production");
             host.UseSetting("ConnectionStrings:Default", database.ConnectionString);
-            host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
-            host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
+            TestKeys.Configure(host);
             host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
         });
         _client = _factory.CreateClient();

@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Bank.Api.Common;
+using Bank.Api.Features.Accounts;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +40,6 @@ public sealed class OpenPaymentHandler(
     private const int PaymentIdBytes = 16; // 128 bits: cannot be guessed.
     private static readonly TimeSpan MaxClockAhead = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxPaymentWindow = TimeSpan.FromMinutes(60);
-    private static readonly string[] Currencies = ["RSD", "EUR"];
 
     public async Task<Result<OpenPaymentResult>> Handle(Guid pspClientId, OpenPaymentCommand command, CancellationToken ct)
     {
@@ -85,7 +85,7 @@ public sealed class OpenPaymentHandler(
             return new Error(ErrorType.Rejected, "merchant_inactive", "The merchant is suspended.");
         }
 
-        if (!Currencies.Contains(currency))
+        if (!AccountRules.Currencies.Contains(currency))
         {
             return new Error(ErrorType.Rejected, "currency_not_supported", $"The bank does not support {currency}.");
         }

@@ -5,8 +5,8 @@ using Microsoft.Extensions.Options;
 namespace Bank.Api.Infrastructure.Security;
 
 /// <summary>
-/// Encrypts the secrets the bank keeps in its database (PSPs' keys and callback secrets)
-/// with AES-256-GCM. They are encrypted and not hashed, because the bank needs the original value to compute signatures.
+/// Encrypts the secrets the bank keeps in its database (PSPs' keys and callback secrets, card numbers)
+/// with AES-256-GCM. They are encrypted and not hashed, because the bank needs the original value (e.g. to compute signatures).
 /// </summary>
 /// <remarks>
 /// Stored format: <c>{keyId}:{Base64(nonce | ciphertext | tag)}</c>. The key ID tells which master key to use,
@@ -99,6 +99,8 @@ public static class SecretPurposes
     public static string PspKey(string keyId) => $"psp_client_keys:{keyId}";
 
     public static string CallbackSecret(Guid pspClientId) => $"psp_clients.callback_secret:{pspClientId}";
+
+    public static string CardPan(Guid cardId) => $"cards.pan:{cardId}";
 }
 
 public static class SecretEncryptionExtensions

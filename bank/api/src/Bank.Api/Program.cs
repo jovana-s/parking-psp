@@ -1,4 +1,7 @@
 using Bank.Api.Common;
+using Bank.Api.Features;
+using Bank.Api.Features.Accounts;
+using Bank.Api.Features.Cards;
 using Bank.Api.Features.Payments;
 using Bank.Api.Features.Registration;
 using Bank.Api.Infrastructure.Persistence;
@@ -25,11 +28,14 @@ builder.Services
     .Validate(o => o.IsValid(), "PaymentPage:BaseUrl must be an absolute http or https address.")
     .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
+builder.Services.AddCardSecurity(builder.Configuration);
 builder.Services.AddPspSignatureAuthentication();
 
 builder.Services.AddScoped<RegisterPspHandler>();
 builder.Services.AddScoped<IssuePspKeyHandler>();
 builder.Services.AddScoped<RegisterMerchantHandler>();
+builder.Services.AddScoped<OpenAccountHandler>();
+builder.Services.AddScoped<IssueCardHandler>();
 builder.Services.AddScoped<OpenPaymentHandler>();
 
 builder.Services.AddErrorHandling();
@@ -37,10 +43,10 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Registration from the command line (e.g. "register-psp"): runs the command and exits instead of starting the server.
-if (RegistrationCommands.IsCommand(args))
+// Commands of the bank operator (e.g. "register-psp"): runs the command and exits instead of starting the server.
+if (BankCommands.IsCommand(args))
 {
-    return await RegistrationCommands.Run(app.Services, args);
+    return await BankCommands.Run(app.Services, args);
 }
 
 app.UseErrorHandling();
