@@ -1,3 +1,5 @@
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
 using Bank.Api.Common;
 using Bank.Api.Features;
 using Bank.Api.Features.Accounts;
@@ -37,6 +39,15 @@ builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<OpenAccountHandler>();
 builder.Services.AddScoped<IssueCardHandler>();
 builder.Services.AddScoped<OpenPaymentHandler>();
+builder.Services.AddScoped<GetPaymentPageHandler>();
+
+// The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
+builder.Services.AddRazorPages();
+builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+// Non-English letters (Serbian texts) are written as they are, not as &#x...; codes; HTML is still safely encoded.
+builder.Services.AddWebEncoders(options => options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
+// Browsers share cookies between ports of one host, so on localhost the default name could be the same as the PSP's.
+builder.Services.AddAntiforgery(options => options.Cookie.Name = "bank-antiforgery");
 
 builder.Services.AddErrorHandling();
 builder.Services.AddOpenApi();
@@ -50,6 +61,12 @@ if (BankCommands.IsCommand(args))
 }
 
 app.UseErrorHandling();
+// Styles, scripts and card logos of the payment page. Before authentication, because they are public.
+app.UseStaticFiles();
+app.UseRequestLocalization(options => options
+    .SetDefaultCulture("sr-Latn")
+    .AddSupportedCultures("sr-Latn")
+    .AddSupportedUICultures("sr-Latn"));
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -70,6 +87,7 @@ app.MapGet("/health", async (BankDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.MapPaymentEndpoints();
+app.MapRazorPages();
 
 app.Run();
 return 0;

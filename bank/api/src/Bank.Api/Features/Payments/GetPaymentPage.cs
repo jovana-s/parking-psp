@@ -1,0 +1,58 @@
+using Bank.Api.Infrastructure.Persistence;
+using Bank.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bank.Api.Features.Payments;
+
+/// <summary>What the customer sees on the payment page.</summary>
+public enum PaymentPageState
+{
+    /// <summary>The customer can enter the card data.</summary>
+    EnterCard,
+
+    /// <summary>The only attempt is used and the outcome is not known yet.</summary>
+    InProgress,
+
+    Paid,
+    Declined,
+    Expired,
+}
+
+public sealed record PaymentPageView(string MerchantName, decimal Amount, string Currency, DateTime ExpiresAt, PaymentPageState State);
+
+/// <summary>
+/// Reads the payment behind a payment page address. The payment ID in the address is the only key: it is random
+/// (128 bits), so the page of another payment cannot be found by guessing.
+/// </summary>
+public sealed class GetPaymentPageHandler(BankDbContext db, TimeProvider clock)
+{
+    public async Task<PaymentPageView?> Handle(string paymentId, CancellationToken ct)
+    {
+        var page = await db.PaymentRequests
+            .AsNoTracking()
+            .Where(p => p.PaymentId == paymentId && p.PayMethod == PayMethod.Card)
+            .Select(p => new
+            {
+                Payment = p,
+                MerchantName = db.Merchants.Where(m => m.Id == p.MerchantRef).Select(m => m.Name).Single(),
+            })
+            .SingleOrDefaultAsync(ct);
+
+        if (page is null)
+        {
+            return null;
+        }
+
+        var payment = page.Payment;
+        var state = payment.Status switch
+        {
+            PaymentRequestStatus.Created when clock.GetUtcNow().UtcDateTime < payment.ExpiresAt => PaymentPageState.EnterCard,
+            PaymentRequestStatus.InProgress => PaymentPageState.InProgress,
+            PaymentRequestStatus.Completed => PaymentPageState.Paid,
+            PaymentRequestStatus.Failed => PaymentPageState.Declined,
+            _ => PaymentPageState.Expired,
+        };
+
+        return new PaymentPageView(page.MerchantName, payment.Amount, payment.Currency, payment.ExpiresAt, state);
+    }
+}

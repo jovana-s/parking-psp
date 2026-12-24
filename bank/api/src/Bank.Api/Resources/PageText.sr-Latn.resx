@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Serbian (Latin) texts of the bank's pages. Keys are in English; another language is a file with the same keys. -->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Title" xml:space="preserve">
+    <value>Plaćanje karticom</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Plaćanje nije pronađeno</value>
+  </data>
+  <data name="NotFoundText" xml:space="preserve">
+    <value>Proverite adresu ili se vratite kod prodavca i pokrenite plaćanje ponovo.</value>
+  </data>
+  <data name="PayingTo" xml:space="preserve">
+    <value>Plaćate prodavcu</value>
+  </data>
+  <data name="Deadline" xml:space="preserve">
+    <value>Rok za plaćanje: {0} (još {1} min)</value>
+  </data>
+  <data name="AcceptedCards" xml:space="preserve">
+    <value>Kartice koje prihvatamo</value>
+  </data>
+  <data name="Pan" xml:space="preserve">
+    <value>Broj kartice</value>
+  </data>
+  <data name="PanError" xml:space="preserve">
+    <value>Broj kartice nije ispravan. Prihvatamo kartice Visa, Mastercard i Dina.</value>
+  </data>
+  <data name="HolderName" xml:space="preserve">
+    <value>Ime i prezime sa kartice</value>
+  </data>
+  <data name="HolderNameError" xml:space="preserve">
+    <value>Unesite ime i prezime kako piše na kartici.</value>
+  </data>
+  <data name="Expiry" xml:space="preserve">
+    <value>Važi do (MM/YY)</value>
+  </data>
+  <data name="ExpiryError" xml:space="preserve">
+    <value>Unesite datum u obliku MM/YY. Kartica ne sme da bude istekla.</value>
+  </data>
+  <data name="Cvv" xml:space="preserve">
+    <value>CVV</value>
+  </data>
+  <data name="CvvError" xml:space="preserve">
+    <value>Unesite 3 cifre sa poleđine kartice.</value>
+  </data>
+  <data name="Pay" xml:space="preserve">
+    <value>Plati {0} {1}</value>
+  </data>
+  <data name="OneAttempt" xml:space="preserve">
+    <value>Imate jedan pokušaj plaćanja. Greška u kucanju ga ne troši.</value>
+  </data>
+  <data name="DataAccepted" xml:space="preserve">
+    <value>Podaci su ispravno uneti. Naplata još nije uključena.</value>
+  </data>
+  <data name="InProgress" xml:space="preserve">
+    <value>Plaćanje je u toku.</value>
+  </data>
+  <data name="Paid" xml:space="preserve">
+    <value>Plaćanje je uspešno.</value>
+  </data>
+  <data name="Declined" xml:space="preserve">
+    <value>Plaćanje je odbijeno. Ništa nije naplaćeno.</value>
+  </data>
+  <data name="Expired" xml:space="preserve">
+    <value>Rok za plaćanje je istekao. Ništa nije naplaćeno.</value>
+  </data>
+  <data name="Footer" xml:space="preserve">
+    <value>Podatke o kartici vidi samo banka. CVV se nigde ne čuva.</value>
+  </data>
+</root>

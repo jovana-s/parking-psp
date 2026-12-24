@@ -1,0 +1,85 @@
+@page "/pay/{paymentId}"
+@model PayModel
+@{
+    ViewData["Title"] = Text["Title"];
+    var payment = Model.Payment;
+}
+
+@if (payment is null)
+{
+    <h1>@Text["NotFoundTitle"]</h1>
+    <p class="muted">@Text["NotFoundText"]</p>
+    return;
+}
+
+<p class="muted">@Text["PayingTo"]</p>
+<h1>@payment.MerchantName</h1>
+
+@* Only text: the amount is not part of the form, and the bank never reads it from the browser. *@
+<div class="amount">@payment.Amount.ToString("N2") @payment.Currency</div>
+
+@switch (payment.State)
+{
+    case PaymentPageState.EnterCard:
+        <p class="muted">@Text["Deadline", Model.LocalDeadline.ToString("HH:mm"), Model.MinutesLeft]</p>
+
+        <ul class="cards" aria-label="@Text["AcceptedCards"]">
+            <li data-brand="visa"><img src="~/cards/visa.svg" alt="Visa" width="56" height="36" /></li>
+            <li data-brand="mastercard"><img src="~/cards/mastercard.svg" alt="Mastercard" width="56" height="36" /></li>
+            <li data-brand="dina"><img src="~/cards/dina.svg" alt="Dina" width="56" height="36" /></li>
+        </ul>
+
+        @if (Model.IsAccepted)
+        {
+            <p class="success">@Text["DataAccepted"]</p>
+        }
+
+        @* The card number and the CVV are never written back into the page, not even after a mistake. *@
+        <form method="post" id="card-form" novalidate data-ms-left="@Model.MillisecondsLeft">
+            <label for="pan">@Text["Pan"]</label>
+            <input id="pan" name="Pan" inputmode="numeric" autocomplete="cc-number" maxlength="19" placeholder="0000 0000 0000 0000"
+                   aria-describedby="pan-error" aria-invalid="@Model.AriaInvalid("Pan")" autofocus />
+            <p class="danger" id="pan-error" hidden="@(!Model.IsWrong("Pan"))">@Text["PanError"]</p>
+
+            <label for="holder">@Text["HolderName"]</label>
+            <input id="holder" name="HolderName" autocomplete="cc-name" maxlength="100" value="@Model.HolderName"
+                   aria-describedby="holder-error" aria-invalid="@Model.AriaInvalid("HolderName")" />
+            <p class="danger" id="holder-error" hidden="@(!Model.IsWrong("HolderName"))">@Text["HolderNameError"]</p>
+
+            <div class="row">
+                <div>
+                    <label for="expiry">@Text["Expiry"]</label>
+                    <input id="expiry" name="Expiry" inputmode="numeric" autocomplete="cc-exp" maxlength="5" placeholder="MM/YY" value="@Model.Expiry"
+                           aria-describedby="expiry-error" aria-invalid="@Model.AriaInvalid("Expiry")" />
+                    <p class="danger" id="expiry-error" hidden="@(!Model.IsWrong("Expiry"))">@Text["ExpiryError"]</p>
+                </div>
+                <div>
+                    <label for="cvv">@Text["Cvv"]</label>
+                    <input id="cvv" name="Cvv" inputmode="numeric" autocomplete="cc-csc" maxlength="3" placeholder="000"
+                           aria-describedby="cvv-error" aria-invalid="@Model.AriaInvalid("Cvv")" />
+                    <p class="danger" id="cvv-error" hidden="@(!Model.IsWrong("Cvv"))">@Text["CvvError"]</p>
+                </div>
+            </div>
+
+            <button type="submit">@Text["Pay", payment.Amount.ToString("N2"), payment.Currency]</button>
+            <p class="muted hint">@Text["OneAttempt"]</p>
+        </form>
+        <script src="~/pay.js" asp-append-version="true"></script>
+        break;
+
+    case PaymentPageState.InProgress:
+        <p>@Text["InProgress"]</p>
+        break;
+
+    case PaymentPageState.Paid:
+        <p class="success">@Text["Paid"]</p>
+        break;
+
+    case PaymentPageState.Declined:
+        <p class="danger">@Text["Declined"]</p>
+        break;
+
+    case PaymentPageState.Expired:
+        <p class="danger">@Text["Expired"]</p>
+        break;
+}
