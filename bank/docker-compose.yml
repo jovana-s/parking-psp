@@ -31,6 +31,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: "Server=bank-db;Port=3306;Database=${BANK_DB_NAME:-bank};User=${BANK_DB_USER:-bank_app};Password=${BANK_DB_PASSWORD};"
+      # PSPs registered with a localhost address run on the host, not in this container.
+      Callbacks__LocalhostAlias: "host.docker.internal"
       SecretEncryption__Keys__v1: "${BANK_ENCRYPTION_KEY_V1:?Set BANK_ENCRYPTION_KEY_V1 in .env}"
       CardSecurity__PanHashKey: "${BANK_PAN_HASH_KEY:?Set BANK_PAN_HASH_KEY in .env}"
       CardSecurity__CvvKey: "${BANK_CVV_KEY:?Set BANK_CVV_KEY in .env}"

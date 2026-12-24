@@ -1,4 +1,5 @@
 using System.Data;
+using Bank.Api.Features.Callbacks;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
 using Bank.Domain;
@@ -10,7 +11,8 @@ namespace Bank.Api.Features.Payments;
 /// Makes the only attempt to pay a payment request with a card: checks the card, reserves the money and saves the outcome.
 /// Everything is one database transaction, so a failure in the middle leaves neither a used attempt nor reserved money.
 /// </summary>
-public sealed class PayByCardHandler(BankDbContext db, CardSecurity cardSecurity, TimeProvider clock, ILogger<PayByCardHandler> logger)
+public sealed class PayByCardHandler(
+    BankDbContext db, CardSecurity cardSecurity, CallbackQueue callbacks, TimeProvider clock, ILogger<PayByCardHandler> logger)
 {
     /// <summary>
     /// Does nothing if the payment cannot be paid any more (already paid or declined, or past the deadline).
@@ -60,6 +62,7 @@ public sealed class PayByCardHandler(BankDbContext db, CardSecurity cardSecurity
         payment.Finish(approved: declineReason is null, now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        callbacks.Enqueue(outcome.Id);
 
         logger.LogInformation("Payment request {RequestId} finished: {Status} {DeclineReason} (global transaction ID {GlobalTransactionId})",
             payment.Id, outcome.Status, outcome.DeclineReason, outcome.GlobalTransactionId);

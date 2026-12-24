@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Bank.Api.Features.Accounts;
+using Bank.Api.Features.Callbacks;
 using Bank.Api.Features.Cards;
 using Bank.Api.Features.Payments;
 using Bank.Api.Features.Registration;
@@ -140,7 +141,7 @@ public sealed class PayByCardTests(DatabaseFixture database) : IAsyncLifetime
     private async Task Pay(string paymentId, CardDetails card)
     {
         await using var db = database.CreateContext();
-        await new PayByCardHandler(db, _cardSecurity, _clock, NullLogger<PayByCardHandler>.Instance).Handle(paymentId, card, CancellationToken.None);
+        await new PayByCardHandler(db, _cardSecurity, new CallbackQueue(), _clock, NullLogger<PayByCardHandler>.Instance).Handle(paymentId, card, CancellationToken.None);
     }
 
     private async Task<CardDetails> IssueCard(decimal balance, string currency = "RSD")

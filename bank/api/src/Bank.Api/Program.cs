@@ -3,6 +3,7 @@ using System.Text.Unicode;
 using Bank.Api.Common;
 using Bank.Api.Features;
 using Bank.Api.Features.Accounts;
+using Bank.Api.Features.Callbacks;
 using Bank.Api.Features.Cards;
 using Bank.Api.Features.Payments;
 using Bank.Api.Features.Registration;
@@ -32,6 +33,7 @@ builder.Services
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddCardSecurity(builder.Configuration);
 builder.Services.AddPspSignatureAuthentication();
+builder.Services.AddPspCallbacks(builder.Configuration);
 
 builder.Services.AddScoped<RegisterPspHandler>();
 builder.Services.AddScoped<IssuePspKeyHandler>();
