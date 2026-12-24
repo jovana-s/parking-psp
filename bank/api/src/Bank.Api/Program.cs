@@ -1,4 +1,5 @@
 using Bank.Api.Common;
+using Bank.Api.Features.Payments;
 using Bank.Api.Features.Registration;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
@@ -17,11 +18,19 @@ builder.Services.AddDbContext<BankDbContext>(options =>
     options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
 
 builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services
+    .AddOptions<PaymentPageOptions>()
+    .Bind(builder.Configuration.GetSection(PaymentPageOptions.SectionName))
+    .Validate(o => o.IsValid(), "PaymentPage:BaseUrl must be an absolute http or https address.")
+    .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
+builder.Services.AddPspSignatureAuthentication();
 
 builder.Services.AddScoped<RegisterPspHandler>();
 builder.Services.AddScoped<IssuePspKeyHandler>();
 builder.Services.AddScoped<RegisterMerchantHandler>();
+builder.Services.AddScoped<OpenPaymentHandler>();
 
 builder.Services.AddErrorHandling();
 builder.Services.AddOpenApi();
@@ -35,10 +44,12 @@ if (RegistrationCommands.IsCommand(args))
 }
 
 app.UseErrorHandling();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapGet("/health", async (BankDbContext db, CancellationToken ct) =>
@@ -50,7 +61,9 @@ app.MapGet("/health", async (BankDbContext db, CancellationToken ct) =>
         : Results.Json(
             new { status = "unhealthy", service = "bank-api", database = "down" },
             statusCode: StatusCodes.Status503ServiceUnavailable);
-});
+}).AllowAnonymous();
+
+app.MapPaymentEndpoints();
 
 app.Run();
 return 0;
