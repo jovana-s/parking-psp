@@ -28,4 +28,50 @@ public class ParkingOrder
 
     public ParkingSession Session { get; set; } = null!;
     public SessionExtension? Extension { get; set; }
+
+    /// <summary>The payment is confirmed. Only an order that waits for its payment can change.</summary>
+    /// <param name="paidAt">The moment of payment as recorded by the bank.</param>
+    public void MarkPaid(string globalTransactionId, DateTime paidAt)
+    {
+        EnsurePendingPayment();
+        Status = OrderStatus.Paid;
+        GlobalTransactionId = globalTransactionId;
+        PaidAt = paidAt;
+        NextCheckAt = null;
+    }
+
+    /// <summary>The payment ended and nothing was charged.</summary>
+    /// <param name="outcome">Failed or Expired.</param>
+    public void MarkNotPaid(OrderStatus outcome, string? globalTransactionId)
+    {
+        EnsurePendingPayment();
+        if (outcome is not (OrderStatus.Failed or OrderStatus.Expired))
+        {
+            throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "The outcome must be Failed or Expired.");
+        }
+
+        Status = outcome;
+        GlobalTransactionId = globalTransactionId;
+        NextCheckAt = null;
+    }
+
+    /// <summary>The driver paid but did not get the parking. The order stays paid until the money is returned.</summary>
+    public void RequestRefund(string idempotencyKey)
+    {
+        if (Status != OrderStatus.Paid || RefundStatus != RefundStatus.None)
+        {
+            throw new InvalidOperationException($"Order {Id} is {Status} with refund {RefundStatus}, so a refund cannot be requested.");
+        }
+
+        RefundStatus = RefundStatus.Requested;
+        RefundIdempotencyKey = idempotencyKey;
+    }
+
+    private void EnsurePendingPayment()
+    {
+        if (Status != OrderStatus.PendingPayment)
+        {
+            throw new InvalidOperationException($"Order {Id} is already {Status}.");
+        }
+    }
 }

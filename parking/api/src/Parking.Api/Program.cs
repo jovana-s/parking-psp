@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Parking.Api.Common;
 using Parking.Api.Features.Auth;
+using Parking.Api.Features.Payments;
 using Parking.Api.Features.Sessions;
 using Parking.Api.Features.Vehicles;
 using Parking.Api.Features.Zones;
@@ -43,12 +44,16 @@ builder.Services.AddScoped<GetZonesHandler>();
 builder.Services.AddScoped<GetPriceHandler>();
 builder.Services.AddScoped<StartSessionHandler>();
 builder.Services.AddScoped<GetSessionsHandler>();
+builder.Services.AddScoped<PaymentOutcome>();
+builder.Services.AddScoped<ReceiveWebhookHandler>();
+builder.Services.AddScoped<GetPaymentHandler>();
 
 builder.Services
     .AddOptions<PspOptions>()
     .Bind(builder.Configuration.GetSection(PspOptions.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+builder.Services.AddSingleton<PspSignatureVerifier>();
 builder.Services.AddHttpClient<IPspClient, PspClient>((services, http) =>
 {
     var psp = services.GetRequiredService<IOptions<PspOptions>>().Value;
@@ -87,5 +92,6 @@ app.MapAuthEndpoints();
 app.MapVehicleEndpoints();
 app.MapZoneEndpoints();
 app.MapSessionEndpoints();
+app.MapPaymentEndpoints();
 
 app.Run();

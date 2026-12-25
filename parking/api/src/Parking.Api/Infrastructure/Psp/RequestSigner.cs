@@ -5,7 +5,7 @@ using System.Text;
 namespace Parking.Api.Infrastructure.Psp;
 
 /// <summary>
-/// Signs requests to the PSP as the merchant–PSP API contract requires. This is the parking system's own
+/// Signs requests to the PSP and checks the PSP's signatures, as the merchant–PSP API contract requires. This is the parking system's own
 /// implementation: the PSP has its own, and both must give the contract's test vector exactly.
 /// </summary>
 public static class RequestSigner
@@ -21,6 +21,11 @@ public static class RequestSigner
     /// <summary>HMAC-SHA256 of the canonical string with the secret, as Base64.</summary>
     public static string Sign(byte[] secret, string canonicalString) =>
         Convert.ToBase64String(HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes(canonicalString)));
+
+    /// <summary>Compares in constant time, so the response time does not reveal how many bytes matched.</summary>
+    public static bool Matches(byte[] secret, string canonicalString, string signature) =>
+        CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(Sign(secret, canonicalString)), Encoding.UTF8.GetBytes(signature));
 
     public static string UnixTimestamp(DateTimeOffset now) => now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 }

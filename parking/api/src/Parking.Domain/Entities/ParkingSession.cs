@@ -31,4 +31,40 @@ public class ParkingSession
     /// </summary>
     public SessionStatus EffectiveStatus(DateTime nowUtc) =>
         Status == SessionStatus.Active && EndsAt <= nowUtc ? SessionStatus.Expired : Status;
+
+    /// <summary>
+    /// Starts the paid parking. The time runs from the moment of payment, not from the click or the confirmation. If the
+    /// confirmation came so late that the paid time has already passed, the session is cancelled instead.
+    /// </summary>
+    /// <returns>False when the parking could not be given, so the money must be returned.</returns>
+    public bool StartPaidParking(DateTime paidAt, int minutes, DateTime nowUtc)
+    {
+        EnsurePending();
+        var endsAt = paidAt.AddMinutes(minutes);
+        if (endsAt <= nowUtc)
+        {
+            Status = SessionStatus.Cancelled;
+            return false;
+        }
+
+        Status = SessionStatus.Active;
+        StartsAt = paidAt;
+        EndsAt = endsAt;
+        return true;
+    }
+
+    /// <summary>The payment did not succeed, so the parking never starts and the vehicle can be parked again.</summary>
+    public void CancelUnpaid()
+    {
+        EnsurePending();
+        Status = SessionStatus.Cancelled;
+    }
+
+    private void EnsurePending()
+    {
+        if (Status != SessionStatus.Pending)
+        {
+            throw new InvalidOperationException($"Session {Id} is {Status}, but only a pending session waits for its payment.");
+        }
+    }
 }
