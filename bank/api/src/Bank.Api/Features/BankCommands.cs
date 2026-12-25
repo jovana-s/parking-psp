@@ -15,6 +15,7 @@ namespace Bank.Api.Features;
 /// dotnet run --project src/Bank.Api -- register-merchant --merchant-id BANK-MERCH-001 --name "Online parking" --psp-id PSP-001 --currency RSD [--json]
 /// dotnet run --project src/Bank.Api -- open-account --currency RSD --balance 10000 [--json]
 /// dotnet run --project src/Bank.Api -- issue-card --account-number ... --holder-name "Ana Anic" --brand VISA --expiry 12/29 [--json]
+/// dotnet run --project src/Bank.Api -- issue-cards --count 50 --balance 10000 --currency RSD --holder-name "Load Test Driver" --brand VISA --expiry 12/29 --json
 /// </code>
 /// Secrets, card numbers and CVVs are printed once and never again.
 /// </summary>
@@ -25,6 +26,7 @@ public static class BankCommands
     private const string RegisterMerchant = "register-merchant";
     private const string OpenAccount = "open-account";
     private const string IssueCard = "issue-card";
+    private const string IssueCards = "issue-cards";
 
     private static readonly Dictionary<string, string[]> RequiredOptions = new()
     {
@@ -33,6 +35,7 @@ public static class BankCommands
         [RegisterMerchant] = ["merchant-id", "name", "psp-id", "currency"],
         [OpenAccount] = ["currency", "balance"],
         [IssueCard] = ["account-number", "holder-name", "brand", "expiry"],
+        [IssueCards] = ["count", "currency", "balance", "holder-name", "brand", "expiry"],
     };
 
     public static bool IsCommand(string[] args) => args.Length > 0 && RequiredOptions.ContainsKey(args[0]);
@@ -87,7 +90,7 @@ public static class BankCommands
 
             case OpenAccount:
             {
-                if (!decimal.TryParse(options["balance"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var balance))
+                if (!TryParseBalance(options, out var balance))
                 {
                     return Usage("--balance is written as a number, e.g. 10000.00.");
                 }
@@ -101,20 +104,60 @@ public static class BankCommands
                     ]);
             }
 
+            case IssueCards:
+            {
+                if (!TryParseBalance(options, out var balance) || !int.TryParse(options["count"], NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+                {
+                    return Usage("--count is a whole number and --balance a number, e.g. 10000.00.");
+                }
+
+                return await IssueManyCards(services, count, balance, options, json, ct);
+            }
+
             default:
             {
                 var command = new IssueCardCommand(options["account-number"], options["holder-name"], options["brand"], options["expiry"]);
                 var result = await scope.ServiceProvider.GetRequiredService<IssueCardHandler>().Handle(command, ct);
-                return Print(result, json, issued =>
-                    [
-                        ("card number", issued.Pan),
-                        ("holder name", issued.HolderName),
-                        ("expiry", issued.Expiry),
-                        ("cvv", issued.Cvv),
-                    ]);
+                return Print(result, json, CardFields);
             }
         }
     }
+
+    /// <summary>Test customers for the load tests: every one gets their own account and card. Stops at the first failure.</summary>
+    private static async Task<int> IssueManyCards(
+        IServiceProvider services, int count, decimal balance, Dictionary<string, string> options, bool json, CancellationToken ct)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            // A new scope for every customer, so that the DbContext does not keep all of them in memory.
+            using var scope = services.CreateScope();
+            var opened = await scope.ServiceProvider.GetRequiredService<OpenAccountHandler>()
+                .Handle(new OpenAccountCommand(options["currency"], balance), ct);
+            var issued = opened.IsSuccess
+                ? await scope.ServiceProvider.GetRequiredService<IssueCardHandler>().Handle(
+                    new IssueCardCommand(opened.Value.AccountNumber, options["holder-name"], options["brand"], options["expiry"]), ct)
+                : opened.Error!;
+
+            var exitCode = Print(issued, json, CardFields);
+            if (exitCode != 0)
+            {
+                return exitCode;
+            }
+        }
+
+        return 0;
+    }
+
+    private static (string Name, string Value)[] CardFields(IssuedCard issued) =>
+    [
+        ("card number", issued.Pan),
+        ("holder name", issued.HolderName),
+        ("expiry", issued.Expiry),
+        ("cvv", issued.Cvv),
+    ];
+
+    private static bool TryParseBalance(Dictionary<string, string> options, out decimal balance) =>
+        decimal.TryParse(options["balance"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out balance);
 
     private static int Print<T>(Result<T> result, bool json, Func<T, (string Name, string Value)[]> fields)
     {
