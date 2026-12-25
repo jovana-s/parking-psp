@@ -5,6 +5,7 @@ import { t } from './i18n/index.js'
 import NotFound from './pages/NotFound.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import NewSessionPage from './pages/NewSessionPage.jsx'
+import PaymentResultPage from './pages/PaymentResultPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import SessionsPage from './pages/SessionsPage.jsx'
 import VehiclesPage from './pages/VehiclesPage.jsx'
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/sessions" replace />} />
           <Route path="/sessions" element={<SessionsPage />} />
           <Route path="/sessions/new" element={<NewSessionPage />} />
+          <Route path="/payments/:outcome" element={<PaymentResultPage />} />
           <Route path="/vehicles" element={<VehiclesPage />} />
           <Route path="/zones" element={<ZonesPage />} />
         </Route>
@@ -41,11 +43,12 @@ export default function App() {
 function RequireLogin() {
   const { user } = useAuth()
   const location = useLocation()
-  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname }} />
+  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 }
 
-/** The login and registration pages make no sense once logged in. */
+/** The login and registration pages make no sense once logged in: the user goes on to the page they wanted to open. */
 function GuestOnly() {
   const { user } = useAuth()
-  return user ? <Navigate to="/" replace /> : <Outlet />
+  const location = useLocation()
+  return user ? <Navigate to={location.state?.from ?? '/'} replace /> : <Outlet />
 }

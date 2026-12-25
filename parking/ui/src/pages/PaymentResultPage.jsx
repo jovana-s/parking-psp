@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { api } from '../api.js'
+import { dateTime, money } from '../format.js'
+import { errorText, t, tOr } from '../i18n/index.js'
+
+const CHECK_EVERY_MS = 2000
+const MAX_CHECKS = 30
+
+/**
+ * Where the PSP sends the driver after the payment (/payments/success, /failed or /error). The address can be typed by
+ * anyone, so it only says which order it is about. What is shown always comes from the API.
+ */
+export default function PaymentResultPage() {
+  const [searchParams] = useSearchParams()
+  const orderId = searchParams.get('merchantOrderId') ?? ''
+  const [payment, setPayment] = useState(null)
+  const [error, setError] = useState(null)
+  const [gaveUp, setGaveUp] = useState(false)
+
+  // The driver can arrive before the PSP's message about the outcome, so the page asks until the outcome is known.
+  useEffect(() => {
+    let timer
+    let current = true
+    let checks = 0
+
+    async function check() {
+      try {
+        const result = await api(`/payments/${encodeURIComponent(orderId)}`)
+        if (!current) return
+        setPayment(result)
+        if (result.status !== 'PendingPayment') return
+        checks += 1
+        if (checks < MAX_CHECKS) timer = setTimeout(check, CHECK_EVERY_MS)
+        else setGaveUp(true)
+      } catch (err) {
+        if (current) setError(errorText(err))
+      }
+    }
+
+    check()
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [orderId])
+
+  if (error) return <p className="error" role="alert">{error}</p>
+  if (!payment) return <p className="muted">{t('common.loading')}</p>
+
+  const view = viewOf(payment, gaveUp)
+  const canRetry = payment.status === 'Failed' || payment.status === 'Expired'
+
+  return (
+    <>
+      <h1>{t('payment.title')}</h1>
+      <div className="card narrow-card" aria-live="polite">
+        <h2 className={view.className}>{t(`payment.${view.text}.title`)}</h2>
+        <p>{t(`payment.${view.text}.text`, { until: payment.endsAt ? dateTime(payment.endsAt) : '' })}</p>
+        <p className="muted">
+          {payment.plate}, {tOr(`zones.names.${payment.zoneCode}`, payment.zoneName)},{' '}
+          {t('newSession.minutes', { minutes: payment.minutes })}, {money(payment.amount, payment.currency)}
+        </p>
+        <Link className="button" to={canRetry ? '/sessions/new' : '/sessions'}>
+          {t(canRetry ? 'payment.tryAgain' : 'payment.toSessions')}
+        </Link>
+      </div>
+    </>
+  )
+}
+
+function viewOf(payment, gaveUp) {
+  switch (payment.status) {
+    case 'Paid':
+      // Paid, but the confirmation came after the paid time: the parking was not given and the money is returned.
+      return payment.sessionStatus === 'Cancelled'
+        ? { text: 'refund', className: 'error' }
+        : { text: 'paid', className: 'success' }
+    case 'Failed':
+      return { text: 'failed', className: 'error' }
+    case 'Expired':
+      return { text: 'expired', className: 'error' }
+    default:
+      return { text: gaveUp ? 'late' : 'checking', className: 'muted' }
+  }
+}

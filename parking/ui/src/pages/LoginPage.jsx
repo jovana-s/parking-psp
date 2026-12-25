@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { useAuth } from '../auth.jsx'
 import GuestPage from '../components/GuestPage.jsx'
 import { errorText, t } from '../i18n/index.js'
 
 export default function LoginPage() {
   const { login } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
@@ -18,9 +16,8 @@ export default function LoginPage() {
     setBusy(true)
     setError(null)
     try {
+      // Once logged in, GuestOnly in App.jsx leads to the page the user wanted to open.
       await login(email, password)
-      // Back to the page the user wanted to open before logging in.
-      navigate(location.state?.from ?? '/', { replace: true })
     } catch (err) {
       setError(errorText(err))
       setBusy(false)

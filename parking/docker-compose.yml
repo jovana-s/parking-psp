@@ -36,6 +36,7 @@ services:
       Psp__BaseUrl: "http://host.docker.internal:5102"
       Psp__KeyId: "${PARKING_PSP_KEY_ID:?Set PARKING_PSP_KEY_ID in .env}"
       Psp__Secret: "${PARKING_PSP_SECRET:?Set PARKING_PSP_SECRET in .env}"
+      Psp__WebhookSecret: "${PARKING_PSP_WEBHOOK_SECRET:?Set PARKING_PSP_WEBHOOK_SECRET in .env}"
     depends_on:
       parking-db:
         condition: service_healthy

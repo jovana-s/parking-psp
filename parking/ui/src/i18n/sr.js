@@ -115,6 +115,35 @@ export default {
       Expired: 'isteklo',
     },
   },
+  payment: {
+    title: 'Plaćanje',
+    toSessions: 'Moje sesije',
+    tryAgain: 'Pokušaj ponovo',
+    paid: {
+      title: 'Plaćanje je uspešno',
+      text: 'Parking je plaćen. Važi do {until}.',
+    },
+    failed: {
+      title: 'Plaćanje nije uspelo',
+      text: 'Ništa nije naplaćeno i parking nije pokrenut.',
+    },
+    expired: {
+      title: 'Rok za plaćanje je istekao',
+      text: 'Ništa nije naplaćeno i parking nije pokrenut.',
+    },
+    checking: {
+      title: 'Proveravamo plaćanje...',
+      text: 'Čekamo potvrdu. Ne plaćajte ponovo.',
+    },
+    late: {
+      title: 'Potvrda još nije stigla',
+      text: 'Ne plaćajte ponovo. Kada potvrda stigne, parking će se pojaviti u vašim sesijama.',
+    },
+    refund: {
+      title: 'Parking nije pokrenut',
+      text: 'Plaćanje je potvrđeno tek kada je plaćeno vreme već prošlo. Novac će vam biti vraćen.',
+    },
+  },
   notFound: {
     title: 'Stranica ne postoji',
     back: 'Nazad na početnu',
@@ -136,6 +165,7 @@ export default {
     price_changed: 'Cena se promenila. Proverite novu cenu i potvrdite ponovo.',
     vehicle_has_open_session: 'Ovo vozilo već ima aktivno parkiranje ili plaćanje u toku.',
     payment_unavailable: 'Plaćanje trenutno nije dostupno. Pokušajte ponovo.',
+    payment_not_found: 'Plaćanje ne postoji.',
     idempotency_key_invalid: 'Zahtev nije ispravan. Osvežite stranicu i pokušajte ponovo.',
     idempotency_key_reused: 'Zahtev nije ispravan. Osvežite stranicu i pokušajte ponovo.',
     network: 'Server nije dostupan. Proverite vezu i pokušajte ponovo.',
