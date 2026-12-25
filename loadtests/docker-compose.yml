@@ -1,0 +1,90 @@
+# All three systems in one network, with their own databases, so load tests never touch the development data.
+# Started by prepare.ps1, which also creates .env with random secrets.
+name: loadtests
+
+x-database: &database
+  image: mysql:8.0
+  healthcheck:
+    # Over TCP: the temporary server that runs during the first start accepts only the local socket.
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+    interval: 2s
+    timeout: 5s
+    retries: 60
+
+services:
+  parking-db:
+    <<: *database
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Run prepare.ps1 first}
+      MYSQL_DATABASE: parking
+    ports: ["127.0.0.1:3407:3306"]
+
+  psp-db:
+    <<: *database
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: psp
+    ports: ["127.0.0.1:3408:3306"]
+
+  bank-db:
+    <<: *database
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: bank
+    ports: ["127.0.0.1:3409:3306"]
+
+  # Development, because the login cookie and the pages work without HTTPS only there.
+  parking-api:
+    build:
+      context: ../parking/api
+      dockerfile: src/Parking.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=parking-db;Database=parking;User=root;Password=${DB_PASSWORD};"
+      Jwt__Secret: ${PARKING_JWT_SECRET}
+      Psp__BaseUrl: "http://psp-api:8080"
+      Psp__KeyId: ${PARKING_PSP_KEY_ID:-}
+      Psp__Secret: ${PARKING_PSP_SECRET:-}
+      Psp__WebhookSecret: ${PARKING_PSP_WEBHOOK_SECRET:-}
+    ports: ["127.0.0.1:5201:8080"]
+
+  # The payment pages are reached by service name, because the simulated drivers run inside this network.
+  psp-api:
+    build:
+      context: ../psp/api
+      dockerfile: src/Psp.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=psp-db;Database=psp;User=root;Password=${DB_PASSWORD};"
+      PaymentPage__BaseUrl: "http://psp-api:8080"
+      SecretEncryption__Keys__v1: ${PSP_ENCRYPTION_KEY}
+      Bank__BaseUrl: "http://bank-api:8080"
+      Bank__KeyId: ${PSP_BANK_KEY_ID:-}
+      Bank__Secret: ${PSP_BANK_SECRET:-}
+      Bank__CallbackSecret: ${PSP_BANK_CALLBACK_SECRET:-}
+    ports: ["127.0.0.1:5202:8080"]
+
+  bank-api:
+    build:
+      context: ../bank/api
+      dockerfile: src/Bank.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: "Server=bank-db;Database=bank;User=root;Password=${DB_PASSWORD};"
+      PaymentPage__BaseUrl: "http://bank-api:8080"
+      SecretEncryption__Keys__v1: ${BANK_ENCRYPTION_KEY}
+      CardSecurity__PanHashKey: ${BANK_PAN_HASH_KEY}
+      CardSecurity__CvvKey: ${BANK_CVV_KEY}
+    ports: ["127.0.0.1:5203:8080"]
+
+  # The simulated drivers. The page with the controls and the charts: http://localhost:8089
+  locust:
+    image: locustio/locust:2.48.0
+    command: ["-f", "/mnt/locustfile.py"]
+    volumes:
+      - ./locustfile.py:/mnt/locustfile.py:ro
+      - ./data:/mnt/data:ro
+    ports: ["127.0.0.1:8089:8089"]

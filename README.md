@@ -11,7 +11,7 @@ Course project: Electronic Payment Systems, MSc in Software Engineering and Info
 | `psp/` | Payment Service Provider (API with payment pages) |
 | `bank/` | Bank simulator: `api/` (card form page, QR IPS NBS, accounts, reservation of funds) and `mobile/` (customer's mobile app, Expo, QR code scanning) |
 | `nginx/` | Reverse proxy and HTTPS configuration (certificates are not in Git) |
-| `loadtests/` | Load tests (k6) |
+| `loadtests/` | Load tests (Locust) |
 | `scripts/` | Helper scripts |
 | `docs/` | Specification, design, diagrams |
 
