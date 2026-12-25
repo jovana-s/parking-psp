@@ -25,10 +25,8 @@ public sealed class BankRequest
     public string? PaymentUrl { get; set; }
 }
 
-/// <summary>A single row that counts the issued STANs, shared by all instances of the PSP.</summary>
-public sealed class StanCounter
+/// <summary>One issued number, from which a STAN is made. MySQL gives the numbers (AUTO_INCREMENT).</summary>
+public sealed class StanNumber
 {
-    public int Id { get; init; }
-
-    public long Issued { get; init; }
+    public long Id { get; init; }
 }

@@ -44,12 +44,10 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasIndex(x => x.PaymentId).IsUnique();
         });
 
-        b.Entity<StanCounter>(e =>
+        b.Entity<StanNumber>(e =>
         {
-            e.ToTable("stan_counter");
-            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            e.Property(x => x.Issued).HasColumnName("issued");
-            e.HasData(new StanCounter { Id = 1, Issued = 0 });
+            e.ToTable("stan_numbers");
+            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         });
     }
 }

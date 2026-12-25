@@ -66,26 +66,18 @@ namespace Psp.BankIntegration.Migrations
                     b.ToTable("bank_requests", (string)null);
                 });
 
-            modelBuilder.Entity("Psp.BankIntegration.StanCounter", b =>
+            modelBuilder.Entity("Psp.BankIntegration.StanNumber", b =>
                 {
-                    b.Property<int>("Id")
-                        .HasColumnType("int")
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
                         .HasColumnName("id");
 
-                    b.Property<long>("Issued")
-                        .HasColumnType("bigint")
-                        .HasColumnName("issued");
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
 
                     b.HasKey("Id");
 
-                    b.ToTable("stan_counter", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Issued = 0L
-                        });
+                    b.ToTable("stan_numbers", (string)null);
                 });
 #pragma warning restore 612, 618
         }

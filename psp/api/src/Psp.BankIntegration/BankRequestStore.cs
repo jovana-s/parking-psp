@@ -66,14 +66,15 @@ public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
     private Task<BankRequest?> Find(Guid transactionId, CancellationToken ct) =>
         db.BankRequests.SingleOrDefaultAsync(r => r.TransactionId == transactionId, ct);
 
-    // One UPDATE both increases the number and remembers it for this connection (LAST_INSERT_ID), so two requests, also
-    // from two instances, never get the same number. It is outside a transaction, so the shared row is locked only briefly.
+    // Every request adds its own row and MySQL gives it the next number, so two requests, also from two instances, never get
+    // the same one. There is no shared row to wait for: with one, hundreds of payments at the same time stood in a queue.
+    // A number of a failed request is skipped, which is fine: a STAN must be unique, not without gaps.
     private async Task<long> NextNumber(CancellationToken ct)
     {
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            await db.Database.ExecuteSqlAsync($"UPDATE stan_counter SET issued = LAST_INSERT_ID(issued + 1) WHERE id = 1", ct);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO stan_numbers () VALUES ()", ct);
             return await db.Database.SqlQuery<long>($"SELECT CAST(LAST_INSERT_ID() AS SIGNED) AS Value").SingleAsync(ct);
         }
         finally
