@@ -44,6 +44,8 @@ builder.Services.AddScoped<GetZonesHandler>();
 builder.Services.AddScoped<GetPriceHandler>();
 builder.Services.AddScoped<StartSessionHandler>();
 builder.Services.AddScoped<GetSessionsHandler>();
+builder.Services.AddScoped<SessionExpiry>();
+builder.Services.AddHostedService<SessionExpiryWorker>();
 builder.Services.AddScoped<PaymentOutcome>();
 builder.Services.AddScoped<ReceiveWebhookHandler>();
 builder.Services.AddScoped<GetPaymentHandler>();

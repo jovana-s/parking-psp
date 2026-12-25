@@ -22,7 +22,7 @@ public sealed record StartSessionResponse(
 /// The session becomes ACTIVE only when the PSP confirms the payment.
 /// </summary>
 public sealed class StartSessionHandler(
-    ParkingDbContext db, IPspClient psp, TimeProvider clock, ILogger<StartSessionHandler> logger)
+    ParkingDbContext db, IPspClient psp, SessionExpiry expiry, TimeProvider clock, ILogger<StartSessionHandler> logger)
 {
     private const int MaxIdempotencyKeyLength = 64;
 
@@ -71,6 +71,8 @@ public sealed class StartSessionHandler(
             return new Error(ErrorType.Conflict, "price_changed",
                 $"The price is now {quote.Amount:0.00} {quote.Currency}. Confirm the new price.");
         }
+
+        await expiry.CloseForVehicle(command.VehicleId, ct);
 
         var order = CreateSessionWithOrder(userId, command.VehicleId, zone, quote, idempotencyKey, now);
 

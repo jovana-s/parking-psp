@@ -60,6 +60,17 @@ public class ParkingSession
         Status = SessionStatus.Cancelled;
     }
 
+    /// <summary>The paid time has run out, so the vehicle can be parked again.</summary>
+    public void Expire(DateTime nowUtc)
+    {
+        if (EffectiveStatus(nowUtc) != SessionStatus.Expired || Status == SessionStatus.Expired)
+        {
+            throw new InvalidOperationException($"Session {Id} is {Status} until {EndsAt:O}, so it cannot expire.");
+        }
+
+        Status = SessionStatus.Expired;
+    }
+
     private void EnsurePending()
     {
         if (Status != SessionStatus.Pending)

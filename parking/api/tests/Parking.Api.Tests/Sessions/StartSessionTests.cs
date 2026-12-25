@@ -119,8 +119,67 @@ public class StartSessionTests(DatabaseFixture database)
         Assert.Equal((OrderType.New, 120m, OrderStatus.PendingPayment), (order.Type, order.Amount, order.Status));
     }
 
+    [Fact]
+    public async Task A_vehicle_can_be_parked_again_as_soon_as_its_paid_time_runs_out()
+    {
+        var (userId, vehicleId) = await CreateUserWithVehicle();
+        var command = new StartSessionCommand(SeedData.Zone1Id, vehicleId, 60, 120m);
+        var first = await StartAndPay(userId, command);
+
+        _clock.Advance(TimeSpan.FromMinutes(59));
+        await using var db = database.CreateContext();
+        var tooEarly = await Handler(db).Handle(userId, NewKey(), command, default);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await using var db2 = database.CreateContext();
+        var afterwards = await Handler(db2).Handle(userId, NewKey(), command, default);
+
+        Assert.Equal("vehicle_has_open_session", tooEarly.Error?.Code);
+        Assert.True(afterwards.IsSuccess);
+        await AssertExpiredOnce(first);
+    }
+
+    [Fact]
+    public async Task The_background_job_closes_only_expired_sessions_and_each_only_once()
+    {
+        var (userId, vehicleId) = await CreateUserWithVehicle();
+        var (otherUserId, otherVehicleId) = await CreateUserWithVehicle();
+        var expired = await StartAndPay(userId, new StartSessionCommand(SeedData.Zone1Id, vehicleId, 60, 120m));
+        var running = await StartAndPay(otherUserId, new StartSessionCommand(SeedData.Zone1Id, otherVehicleId, 120, 240m));
+        _clock.Advance(TimeSpan.FromMinutes(60));
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            await using var db = database.CreateContext();
+            await new SessionExpiry(db, _clock).CloseBatch(default);
+        }));
+
+        await AssertExpiredOnce(expired);
+        await using var fresh = database.CreateContext();
+        Assert.Equal(SessionStatus.Active, (await fresh.ParkingSessions.SingleAsync(s => s.Id == running)).Status);
+    }
+
+    private async Task<Guid> StartAndPay(Guid userId, StartSessionCommand command)
+    {
+        await using var db = database.CreateContext();
+        var started = await Handler(db).Handle(userId, NewKey(), command, default);
+        var session = await db.ParkingSessions.SingleAsync(s => s.Id == started.Value.SessionId);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        session.StartPaidParking(now, command.Minutes, now);
+        await db.SaveChangesAsync();
+        return session.Id;
+    }
+
+    private async Task AssertExpiredOnce(Guid sessionId)
+    {
+        await using var db = database.CreateContext();
+        var session = await db.ParkingSessions.Include(s => s.StatusHistory).SingleAsync(s => s.Id == sessionId);
+        Assert.Equal(SessionStatus.Expired, session.Status);
+        Assert.Null(session.OpenVehicleKey);
+        Assert.Equal(StatusChangeSource.System, Assert.Single(session.StatusHistory, h => h.ToStatus == "EXPIRED").Source);
+    }
+
     private StartSessionHandler Handler(ParkingDbContext db, IPspClient? psp = null) =>
-        new(db, psp ?? new FakePspClient(), _clock, NullLogger<StartSessionHandler>.Instance);
+        new(db, psp ?? new FakePspClient(), new SessionExpiry(db, _clock), _clock, NullLogger<StartSessionHandler>.Instance);
 
     private static string NewKey() => Guid.NewGuid().ToString();
 
