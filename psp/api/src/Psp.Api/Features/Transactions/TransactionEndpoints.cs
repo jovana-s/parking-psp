@@ -26,6 +26,15 @@ public static class TransactionEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapGet("/", async (
+                    [AsParameters] GetTransactionQuery query, ClaimsPrincipal merchant, GetTransactionHandler handler, CancellationToken ct) =>
+                (await handler.Handle(merchant.GetClientId(), query, ct)).ToHttpResult(Results.Ok))
+            .Produces<TransactionDetails>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         return app;
     }
 }

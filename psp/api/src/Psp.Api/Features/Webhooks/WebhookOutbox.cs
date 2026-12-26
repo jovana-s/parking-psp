@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Psp.Api.Features.Transactions;
 using Psp.Api.Infrastructure.Persistence;
 using Psp.Domain;
 
@@ -25,25 +25,10 @@ public sealed class WebhookOutbox(PspDbContext db)
         {
             eventId,
             eventType = "transaction.status_changed",
-            occurredAt = ToContractTime(now),
-            transaction = new
-            {
-                transactionId = transaction.Id,
-                merchantOrderId = transaction.MerchantOrderId,
-                status = UpperSnakeEnumConverter<TransactionStatus>.ToText(transaction.Status),
-                amount = transaction.Amount,
-                currency = transaction.Currency,
-                paymentMethod = methodCode,
-                globalTransactionId = transaction.GlobalTransactionId,
-                acquirerTimestamp = transaction.AcquirerTimestamp is { } time ? ToContractTime(time) : null,
-                expiresAt = ToContractTime(transaction.ExpiresAt),
-                refund = (object?)null,
-            },
-        });
+            occurredAt = TransactionDetails.ToContractTime(now),
+            transaction = TransactionDetails.From(transaction, methodCode),
+        }, JsonSerializerOptions.Web);
 
         db.WebhookMessages.Add(new WebhookMessage(eventId, transaction.Id, transaction.ClientId, payload, now));
     }
-
-    // The contract's format: UTC with milliseconds, e.g. 2026-12-18T13:30:00.123Z.
-    private static string ToContractTime(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 }

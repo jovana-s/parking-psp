@@ -43,6 +43,7 @@ builder.Services.AddStatusChecks();
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
 builder.Services.AddScoped<InitTransactionHandler>();
+builder.Services.AddScoped<GetTransactionHandler>();
 builder.Services.AddScoped<AvailablePaymentMethods>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<ChoosePaymentMethodHandler>();
