@@ -477,7 +477,7 @@ erDiagram
 | `parking_sessions.open_vehicle_key` UK (generated column) | Two open sessions for the same vehicle |
 | `inbox_events.event_id` UK, `webhook_outbox.event_id` UK | Processing the same webhook twice (case 5) |
 
-Indexes for background jobs (with `SELECT ... FOR UPDATE SKIP LOCKED`): `transactions (status, next_check_at)`, `parking_orders (status, next_check_at)`, `webhook_outbox (status, next_attempt_at)`, `scheduled_notifications (status, notify_at)`.
+Indexes for background jobs (with `SELECT ... FOR UPDATE SKIP LOCKED`): `transactions (next_check_at)`, `parking_orders (status, next_check_at)`, `webhook_outbox (status, next_attempt_at)`, `scheduled_notifications (status, notify_at)`.
 
 ## Notes
 
