@@ -32,6 +32,31 @@ public class PaymentRequestTests
         Assert.Throws<ArgumentOutOfRangeException>(() => NewRequest(expiresAt: Now));
     }
 
+    [Fact]
+    public void An_unpaid_request_expires_only_after_its_deadline_and_can_never_be_paid_again()
+    {
+        var request = NewRequest();
+
+        Assert.False(request.ExpireIfUnpaid(Now.AddMinutes(10).AddMilliseconds(-1)));
+        Assert.True(request.ExpireIfUnpaid(Now.AddMinutes(10)));
+
+        Assert.Equal(PaymentRequestStatus.Expired, request.Status);
+        // Not even if another clock is behind and still shows a time before the deadline.
+        Assert.False(request.CanBePaid(Now));
+    }
+
+    [Theory]
+    [InlineData(true, PaymentRequestStatus.Completed)]
+    [InlineData(false, PaymentRequestStatus.Failed)]
+    public void A_finished_request_never_expires(bool approved, PaymentRequestStatus expected)
+    {
+        var request = NewRequest();
+        request.Finish(approved, Now);
+
+        Assert.False(request.ExpireIfUnpaid(Now.AddDays(1)));
+        Assert.Equal(expected, request.Status);
+    }
+
     private static PaymentRequest NewRequest(decimal amount = 110m, string currency = "RSD", string stan = "000001", DateTime? expiresAt = null) =>
         PaymentRequest.Create("payment-1", Guid.NewGuid(), stan, Now, amount, currency, PayMethod.Card, expiresAt ?? Now.AddMinutes(10), Now);
 }

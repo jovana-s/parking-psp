@@ -41,6 +41,7 @@ builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<OpenAccountHandler>();
 builder.Services.AddScoped<IssueCardHandler>();
 builder.Services.AddScoped<OpenPaymentHandler>();
+builder.Services.AddScoped<GetPaymentStatusHandler>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<PayByCardHandler>();
 

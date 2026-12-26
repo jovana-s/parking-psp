@@ -106,4 +106,17 @@ public sealed class PaymentRequest
 
         Status = approved ? PaymentRequestStatus.Completed : PaymentRequestStatus.Failed;
     }
+
+    /// <summary>Closes the request for good if the deadline passed and the only attempt was not used.</summary>
+    /// <returns>True when the request has just expired.</returns>
+    public bool ExpireIfUnpaid(DateTime now)
+    {
+        if (Status != PaymentRequestStatus.Created || now < ExpiresAt)
+        {
+            return false;
+        }
+
+        Status = PaymentRequestStatus.Expired;
+        return true;
+    }
 }

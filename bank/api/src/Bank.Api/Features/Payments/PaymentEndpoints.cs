@@ -21,6 +21,14 @@ public static class PaymentEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapGet("/status", async (
+                    [AsParameters] GetPaymentStatusQuery query, ClaimsPrincipal psp, GetPaymentStatusHandler handler, CancellationToken ct) =>
+                (await handler.Handle(psp.GetPspClientId(), query, ct)).ToHttpResult(Results.Ok))
+            .Produces<PaymentStatusResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Bank.Api.Features.Payments;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
 using Bank.Domain;
@@ -53,7 +54,7 @@ public sealed class CallbackSender(
             acquirerTimestamp = ToContractTime(callback.Transaction.AcquirerTimestamp),
             amount = callback.Transaction.Amount,
             currency = callback.Transaction.Currency,
-            declineReason = ToContractReason(callback.Transaction.DeclineReason),
+            declineReason = callback.Transaction.DeclineReason.ToContractText(),
         });
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
@@ -119,16 +120,6 @@ public sealed class CallbackSender(
 
     // The contract's format: UTC with milliseconds, e.g. 2026-12-18T13:30:00.123Z.
     private static string ToContractTime(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
-
-    private static string? ToContractReason(DeclineReason? reason) => reason switch
-    {
-        null => null,
-        DeclineReason.InvalidCardData => "invalid_card_data",
-        DeclineReason.CardBlocked => "card_blocked",
-        DeclineReason.InsufficientFunds => "insufficient_funds",
-        DeclineReason.CurrencyNotSupported => "currency_not_supported",
-        _ => throw new InvalidOperationException($"Unknown decline reason {reason}."),
-    };
 }
 
 public static class CallbackExtensions
