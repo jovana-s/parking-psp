@@ -134,6 +134,7 @@ public sealed class WebhookTests(DatabaseFixture database)
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(_clock);
+                services.RemoveStatusWorker();
                 services.AddHttpClient<WebhookDelivery>().ConfigurePrimaryHttpMessageHandler(() => _merchants);
             });
         });

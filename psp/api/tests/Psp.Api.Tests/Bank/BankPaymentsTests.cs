@@ -45,6 +45,25 @@ public sealed class BankPaymentsTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_status_request_has_exactly_the_address_and_signature_from_the_contract()
+    {
+        _bank.Answers.Enqueue((HttpStatusCode.OK, """{"status":"CREATED"}"""));
+        var request = new BankRequest
+        {
+            TransactionId = _payment.TransactionId,
+            BankMerchantId = "BANK-MERCH-001",
+            Stan = "004512",
+            PspTimestamp = new DateTime(2026, 12, 18, 13, 30, 0, 123, DateTimeKind.Utc),
+        };
+
+        await Client().GetStatus(request, CancellationToken.None);
+
+        var sent = Assert.Single(_bank.Requests);
+        Assert.Equal("GET https://bank.test/api/v1/payments/status?merchantId=BANK-MERCH-001&stan=004512&pspTimestamp=2026-12-18T13%3A30%3A00.123Z", sent.Address);
+        Assert.Equal(("1797600600", "XyRBwlOOw1PKTW4nGe6bQQI6IaeYJEi2vP+oW5ZJ4zE="), (sent.Timestamp, sent.Signature));
+    }
+
+    [Fact]
     public async Task After_a_lost_answer_the_same_payment_is_asked_for_again_and_then_remembered()
     {
         _bank.Answers.Enqueue((HttpStatusCode.ServiceUnavailable, ""));
@@ -88,7 +107,7 @@ public sealed class BankPaymentsTests(DatabaseFixture database)
     private async Task<PaymentStart> Open()
     {
         await using var db = database.CreateBankContext();
-        return await new BankPayments(new BankRequestStore(db, _clock), Client()).Open(_payment, "CARD", CancellationToken.None);
+        return await new BankPayments(new BankRequestStore(db, _clock), Client(), _clock).Open(_payment, "CARD", CancellationToken.None);
     }
 
     private BankClient Client() => new(
@@ -108,7 +127,7 @@ public sealed class BankPaymentsTests(DatabaseFixture database)
         {
             string Header(string name) => request.Headers.GetValues(name).Single();
             Requests.Add(new SentRequest(
-                $"{request.Method} {request.RequestUri}", await request.Content!.ReadAsStringAsync(ct),
+                $"{request.Method} {request.RequestUri}", request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct),
                 Header("X-Key-Id"), Header("X-Timestamp"), Header("X-Signature")));
 
             var (status, body) = Answers.Dequeue();

@@ -13,4 +13,6 @@ internal sealed class FakePaymentPlugin(string code) : IPaymentMethodPlugin
     public bool Supports(string currency) => currency == "RSD";
 
     public Task<PaymentStart> Start(PaymentContext context, CancellationToken ct) => Task.FromResult(OnStart(context));
+
+    public Task<PaymentStatusResult> GetStatus(PaymentContext context, CancellationToken ct) => Task.FromResult(PaymentStatusResult.Pending);
 }

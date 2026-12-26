@@ -14,7 +14,7 @@ public static class BankReturnEndpoints
     public static IEndpointRouteBuilder MapBankReturns(this IEndpointRouteBuilder app)
     {
         app.MapGet("/payments/return", async (
-                string? paymentId, HttpResponse response, BankRequestStore requests, ICustomerReturns returns, CancellationToken ct) =>
+                string? paymentId, HttpResponse response, BankRequestStore requests, ICustomerReturnHandler returns, CancellationToken ct) =>
             {
                 // The next address contains the payment token, so it is neither cached nor passed on in the Referer header.
                 response.Headers.CacheControl = "no-store";

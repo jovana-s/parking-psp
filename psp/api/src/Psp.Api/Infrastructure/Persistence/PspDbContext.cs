@@ -81,6 +81,9 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
             e.HasIndex(x => x.PaymentToken).IsUnique();
             e.HasIndex(x => x.GlobalTransactionId).IsUnique();
 
+            // For the background job. Finished transactions have no value, so it reads only those that still wait.
+            e.HasIndex(x => x.NextCheckAt);
+
             e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId);
             e.HasOne<PaymentMethod>().WithMany().HasForeignKey(x => x.PaymentMethodId);
             e.HasMany(x => x.Events).WithOne().HasForeignKey(x => x.TransactionId);

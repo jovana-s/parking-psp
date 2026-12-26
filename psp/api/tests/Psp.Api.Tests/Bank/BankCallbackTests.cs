@@ -46,7 +46,13 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting("Bank:CallbackSecret", TestKeys.BankCallbackSecret);
             host.UseSetting("SecretEncryption:CurrentKeyId", TestKeys.CurrentKeyId);
             host.UseSetting($"SecretEncryption:Keys:{TestKeys.CurrentKeyId}", TestKeys.MasterKey);
-            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
+            host.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<TimeProvider>(_clock);
+                services.RemoveStatusWorker();
+                // Only the callbacks tell the outcome here: asked for the status, the bank does not answer.
+                services.AddHttpClient<BankClient>().ConfigurePrimaryHttpMessageHandler(() => new FakeBankStatus());
+            });
         });
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         _transactionId = await CreateWaitingTransaction();

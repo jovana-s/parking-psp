@@ -16,6 +16,9 @@ public sealed class Transaction
 {
     public const decimal MaxAmount = 1_000_000m;
 
+    private static readonly TimeSpan MinCheckWait = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxCheckWait = TimeSpan.FromHours(1);
+
     private readonly List<TransactionEvent> _events = [];
 
     // For EF Core.
@@ -61,6 +64,9 @@ public sealed class Transaction
     public DateTime CreatedAt { get; private set; }
 
     public DateTime UpdatedAt { get; private set; }
+
+    /// <summary>When the PSP itself looks at how the transaction ended, if nobody tells it before. Null once it has ended.</summary>
+    public DateTime? NextCheckAt { get; private set; }
 
     /// <summary>Optimistic concurrency token: two parallel changes of the same transaction cannot both be saved.</summary>
     public int Version { get; private set; }
@@ -118,6 +124,8 @@ public sealed class Transaction
             ExpiresAt = expiresAt,
             CreatedAt = now,
             UpdatedAt = now,
+            // Without a chosen method there is nothing to ask before the deadline.
+            NextCheckAt = expiresAt,
         };
         transaction.Record(null, TransactionStatus.Initiated, TransactionEventSource.Merchant, null, now);
         return transaction;
@@ -135,6 +143,16 @@ public sealed class Transaction
     }
 
     public bool IsPastDeadline(DateTime now) => now >= ExpiresAt;
+
+    /// <summary>
+    /// Every minute until the deadline, when most payments end. After it only an unavailable payment service can keep the
+    /// transaction waiting, so the waits grow: each is as long as the time since the deadline, at most an hour.
+    /// </summary>
+    public void ScheduleNextCheck(DateTime now)
+    {
+        var wait = now - ExpiresAt;
+        NextCheckAt = now + (wait < MinCheckWait ? MinCheckWait : wait > MaxCheckWait ? MaxCheckWait : wait);
+    }
 
     /// <summary>
     /// Locks the payment method chosen by the customer. Choosing the same method again (e.g. the customer
@@ -263,6 +281,15 @@ public sealed class Transaction
         var from = Status;
         Status = to;
         UpdatedAt = now;
+        if (to == TransactionStatus.AwaitingPayment)
+        {
+            ScheduleNextCheck(now);
+        }
+        else
+        {
+            NextCheckAt = null;
+        }
+
         Record(from, to, source, details, now);
         return TransitionResult.Applied;
     }

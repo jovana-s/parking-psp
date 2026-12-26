@@ -17,4 +17,10 @@ public interface IPaymentMethodPlugin
     /// transaction after a double click or a lost response, and must then lead to the same payment, never to a second one.
     /// </summary>
     Task<PaymentStart> Start(PaymentContext context, CancellationToken ct);
+
+    /// <summary>
+    /// Asks the payment service how the payment ended. Throws when there is no usable answer: then it is unknown how the
+    /// payment ended, and the core asks again later.
+    /// </summary>
+    Task<PaymentStatusResult> GetStatus(PaymentContext context, CancellationToken ct);
 }

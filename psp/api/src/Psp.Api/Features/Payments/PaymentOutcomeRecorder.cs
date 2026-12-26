@@ -8,10 +8,14 @@ using Psp.Plugins.Abstractions;
 namespace Psp.Api.Features.Payments;
 
 /// <summary>Saves how a payment ended: AWAITING_PAYMENT becomes SUCCESS or FAILED, together with its history row and the message for the merchant.</summary>
-public sealed class ReportPaymentOutcomeHandler(
-    PspDbContext db, AmountSigner amountSigner, WebhookOutbox webhooks, TimeProvider clock, ILogger<ReportPaymentOutcomeHandler> logger) : IPaymentOutcomes
+public sealed class PaymentOutcomeRecorder(
+    PspDbContext db, AmountSigner amountSigner, WebhookOutbox webhooks, TimeProvider clock, ILogger<PaymentOutcomeRecorder> logger) : IPaymentOutcomeRecorder
 {
-    public async Task<OutcomeReceipt> Report(PaymentOutcome outcome, CancellationToken ct)
+    public Task<OutcomeReceipt> Record(PaymentOutcome outcome, CancellationToken ct) =>
+        Record(outcome, TransactionEventSource.PaymentCallback, ct);
+
+    /// <param name="source">How the PSP learned the outcome, for the history of the transaction.</param>
+    public async Task<OutcomeReceipt> Record(PaymentOutcome outcome, TransactionEventSource source, CancellationToken ct)
     {
         await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
 
@@ -34,9 +38,9 @@ public sealed class ReportPaymentOutcomeHandler(
 
         var now = clock.GetUtcNow().UtcDateTime;
         var result = outcome.IsPaid
-            ? transaction.MarkSucceeded(outcome.GlobalTransactionId, outcome.AcquirerTimestamp, TransactionEventSource.PaymentCallback, now)
+            ? transaction.MarkSucceeded(outcome.GlobalTransactionId, outcome.AcquirerTimestamp, source, now)
             : transaction.MarkFailed(outcome.GlobalTransactionId, outcome.AcquirerTimestamp,
-                $"Declined: {outcome.DeclineReason ?? "no reason given"}.", TransactionEventSource.PaymentCallback, now);
+                $"Declined: {outcome.DeclineReason ?? "no reason given"}.", source, now);
 
         if (result == TransitionResult.Rejected)
         {

@@ -51,6 +51,7 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(_clock);
+                services.RemoveStatusWorker();
                 services.AddSingleton<ILoggerProvider>(_logs);
                 services.RemoveAll<IPaymentMethodPlugin>();
                 services.AddSingleton<IPaymentMethodPlugin>(_card);

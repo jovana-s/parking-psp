@@ -153,6 +153,34 @@ public class TransactionTests
         Assert.All(transaction.Events, e => Assert.Equal(transaction.Id, e.TransactionId));
     }
 
+    [Theory]
+    [InlineData(-540, 60)]   // 9 minutes before the deadline: every minute
+    [InlineData(0, 60)]
+    [InlineData(300, 300)]   // after it the waits double...
+    [InlineData(86_400, 3_600)] // ...but there is at least one check an hour
+    public void A_waiting_transaction_is_checked_every_minute_and_after_the_deadline_less_and_less_often(int secondsAfterDeadline, int expectedWait)
+    {
+        var transaction = AwaitingPayment();
+        var now = Deadline.AddSeconds(secondsAfterDeadline);
+
+        transaction.ScheduleNextCheck(now);
+
+        Assert.Equal(now.AddSeconds(expectedWait), transaction.NextCheckAt);
+    }
+
+    [Fact]
+    public void A_transaction_that_has_ended_is_not_checked_any_more()
+    {
+        var transaction = NewTransaction();
+        Assert.Equal(Deadline, transaction.NextCheckAt);
+
+        transaction.ChoosePaymentMethod(Card, Now);
+        Assert.Equal(Now.AddMinutes(1), transaction.NextCheckAt);
+
+        transaction.MarkSucceeded(GlobalId, Now, TransactionEventSource.PaymentCallback, Now);
+        Assert.Null(transaction.NextCheckAt);
+    }
+
     private static Transaction NewTransaction() =>
         Transaction.Create(Guid.NewGuid(), "4f1c2b9e8d7a4c3b9e1f2a3b4c5d6e7f", 110.00m, "RSD", Now, Deadline, "Xk2pQ7vN4rT9wL1mB8sD3a", Now);
 

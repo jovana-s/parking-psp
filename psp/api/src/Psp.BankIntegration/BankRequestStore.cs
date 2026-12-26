@@ -43,6 +43,9 @@ public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
         }
     }
 
+    public Task<BankRequest?> Find(Guid transactionId, CancellationToken ct) =>
+        db.BankRequests.SingleOrDefaultAsync(r => r.TransactionId == transactionId, ct);
+
     /// <summary>Finds a request by the key the bank knows the payment by.</summary>
     public Task<BankRequest?> Find(string bankMerchantId, string stan, DateTime pspTimestamp, CancellationToken ct) =>
         db.BankRequests.AsNoTracking()
@@ -62,9 +65,6 @@ public sealed class BankRequestStore(BankDbContext db, TimeProvider clock)
 
     /// <summary>Six digits, from 000001 to 999999 and then from the beginning.</summary>
     public static string ToStan(long number) => ((number - 1) % MaxStan + 1).ToString("D6");
-
-    private Task<BankRequest?> Find(Guid transactionId, CancellationToken ct) =>
-        db.BankRequests.SingleOrDefaultAsync(r => r.TransactionId == transactionId, ct);
 
     // Every request adds its own row and MySQL gives it the next number, so two requests, also from two instances, never get
     // the same one. There is no shared row to wait for: with one, hundreds of payments at the same time stood in a queue.

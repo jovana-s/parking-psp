@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Psp.Plugins.Abstractions;
@@ -26,7 +24,7 @@ public sealed record BankCallback(
 /// Receives how a payment ended in the bank: checks the bank's signature, finds the transaction and reports the outcome to the core.
 /// </summary>
 public sealed class BankCallbackHandler(
-    BankRequestStore requests, IPaymentOutcomes outcomes, IOptions<BankOptions> options, TimeProvider clock, ILogger<BankCallbackHandler> logger)
+    BankRequestStore requests, IPaymentOutcomeRecorder outcomes, IOptions<BankOptions> options, TimeProvider clock, ILogger<BankCallbackHandler> logger)
 {
     /// <summary>Callbacks are small. A larger body is not read into memory.</summary>
     private const int MaxBodyBytes = 16 * 1024;
@@ -57,7 +55,7 @@ public sealed class BankCallbackHandler(
             return Problem(StatusCodes.Status404NotFound, "unknown_payment", "The PSP did not open this payment.");
         }
 
-        var receipt = await outcomes.Report(
+        var receipt = await outcomes.Record(
             new PaymentOutcome(bankRequest.TransactionId, callback.Status == "APPROVED", callback.GlobalTransactionId,
                 acquirerTimestamp.UtcDateTime, amount, callback.Currency, callback.DeclineReason),
             ct);
@@ -106,19 +104,4 @@ public sealed class BankCallbackHandler(
 
     private static IResult Problem(int status, string code, string title) =>
         Results.Problem(title: title, statusCode: status, extensions: new Dictionary<string, object?> { ["code"] = code });
-}
-
-public static class BankCallbackEndpoints
-{
-    /// <summary>
-    /// The address the PSP gave the bank at registration. Anonymous only for the merchants' authentication: the caller is
-    /// the bank, and the handler checks its signature before anything else.
-    /// </summary>
-    public static IEndpointRouteBuilder MapBankCallbacks(this IEndpointRouteBuilder app)
-    {
-        app.MapPost("/bank/callbacks", (HttpRequest request, BankCallbackHandler handler, CancellationToken ct) => handler.Handle(request, ct))
-            .AllowAnonymous()
-            .WithTags("Bank");
-        return app;
-    }
 }

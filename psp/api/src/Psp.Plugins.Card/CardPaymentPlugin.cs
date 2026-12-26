@@ -15,4 +15,6 @@ public sealed class CardPaymentPlugin(BankPayments bank) : IPaymentMethodPlugin
     public bool Supports(string currency) => Currencies.Contains(currency);
 
     public Task<PaymentStart> Start(PaymentContext context, CancellationToken ct) => bank.Open(context, "CARD", ct);
+
+    public Task<PaymentStatusResult> GetStatus(PaymentContext context, CancellationToken ct) => bank.GetStatus(context, ct);
 }

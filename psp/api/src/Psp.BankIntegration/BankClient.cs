@@ -11,6 +11,15 @@ namespace Psp.BankIntegration;
 /// <summary>The bank's answer: either an open payment or the code of a final refusal.</summary>
 public sealed record BankAnswer(string? PaymentId, Uri? PaymentUrl, string? RefusalCode);
 
+/// <summary>How a payment stands in the bank. Every field is nullable, so that a missing one is noticed.</summary>
+public sealed record BankPaymentStatus(
+    string? Status,
+    string? GlobalTransactionId,
+    DateTimeOffset? AcquirerTimestamp,
+    decimal? Amount,
+    string? Currency,
+    string? DeclineReason);
+
 /// <summary>Talks to the bank over HTTP, as defined in the PSP–bank contract. Every request is signed with the PSP's key.</summary>
 public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, TimeProvider clock)
 {
@@ -58,6 +67,30 @@ public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, T
             or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity;
         return isFinal && code is { Length: > 0 and <= 64 }
             ? new BankAnswer(null, null, code)
+            : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
+    }
+
+    /// <summary>Asks for the status by the key of the request, because the bank's payment ID may never have arrived.</summary>
+    /// <returns>Null when the bank does not know the payment.</returns>
+    /// <exception cref="HttpRequestException">No usable answer, so the status is unknown.</exception>
+    public async Task<BankPaymentStatus?> GetStatus(BankRequest request, CancellationToken ct)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get,
+            $"{PaymentsPath}/status?merchantId={Uri.EscapeDataString(request.BankMerchantId)}&stan={request.Stan}" +
+            $"&pspTimestamp={Uri.EscapeDataString(ToContractTime(request.PspTimestamp))}");
+        Sign(message, []);
+
+        using var response = await http.SendAsync(message, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            return await ReadJson<BankPaymentStatus>(response, ct)
+                ?? throw new HttpRequestException("The bank answered without a payment status.");
+        }
+
+        // Only the code from the contract means that the bank does not know the payment; a 404 can also come from a proxy.
+        var code = (await ReadJson<ProblemResponse>(response, ct))?.Code;
+        return response.StatusCode == HttpStatusCode.NotFound && code == "unknown_payment"
+            ? null
             : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
     }
 

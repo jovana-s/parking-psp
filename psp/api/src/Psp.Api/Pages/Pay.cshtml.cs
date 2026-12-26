@@ -37,8 +37,8 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
             return Redirect(merchant);
         }
 
-        // While the payment can go on the outcome may still come; methods are offered only until the deadline.
-        if (returned && Payment is { State: PaymentPageState.InProgress, Methods.Count: > 0 })
+        // The outcome always comes, also after the deadline: from the callback or from a status check.
+        if (returned && Payment?.State == PaymentPageState.InProgress)
         {
             Response.Headers["Refresh"] = CheckAgainSeconds.ToString(CultureInfo.InvariantCulture);
         }

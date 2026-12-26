@@ -274,6 +274,10 @@ namespace Psp.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("merchant_timestamp");
 
+                    b.Property<DateTime?>("NextCheckAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_check_at");
+
                     b.Property<Guid?>("PaymentMethodId")
                         .HasColumnType("char(36)")
                         .HasColumnName("payment_method_id");
@@ -303,6 +307,8 @@ namespace Psp.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GlobalTransactionId")
                         .IsUnique();
+
+                    b.HasIndex("NextCheckAt");
 
                     b.HasIndex("PaymentMethodId");
 
