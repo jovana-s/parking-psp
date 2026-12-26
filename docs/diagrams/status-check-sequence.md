@@ -25,8 +25,8 @@ sequenceDiagram
             S->>D: Schedules the next check
         else Bank does not know the STAN, before the deadline
             B-->>S: NOT_FOUND
-            S->>B: Repeats the init with the same STAN and PSP_TIMESTAMP
-        else Bank does not know the STAN, after the deadline
+            S->>D: Schedules the next check
+        else Bank does not know the STAN, more than a minute after the deadline
             B-->>S: NOT_FOUND
             S->>D: EXPIRED, writes the webhook to the outbox
         else Bank is unavailable
@@ -35,7 +35,9 @@ sequenceDiagram
     end
 ```
 
-`EXPIRED` after `NOT_FOUND` is safe, because the bank rejects every initialization after the deadline. A late init request therefore cannot create a payment.
+`EXPIRED` after `NOT_FOUND` is safe, because the bank rejects every initialization after the deadline. A late init request therefore cannot create a payment. The extra minute covers a small difference between the clocks of the two systems.
+
+Before the deadline the PSP does not repeat a lost initialization by itself, because the driver would never see the new link. The driver can repeat it by choosing the payment method again: the PSP then sends the same `STAN` and `PSP_TIMESTAMP`, so there is still only one payment.
 
 `INITIATED` transactions without a chosen method never reached the bank, so the PSP moves them to `EXPIRED` after the deadline without asking.
 
@@ -61,8 +63,8 @@ sequenceDiagram
             P->>D: Schedules the next check
         else PSP does not know the order, before the deadline
             S-->>P: NOT_FOUND
-            P->>S: Repeats the init with the same Idempotency-Key
-        else PSP does not know the order, after the deadline
+            P->>D: Schedules the next check
+        else PSP does not know the order, more than a minute after the deadline
             S-->>P: NOT_FOUND
             P->>D: Order EXPIRED, session CANCELLED<br/>or extension REJECTED
         else PSP is unavailable
@@ -71,7 +73,7 @@ sequenceDiagram
     end
 ```
 
-The PSP also rejects every initialization after the deadline, so `EXPIRED` is safe here as well. Orders with `refund_status` `REQUESTED` are checked in the same way until the refund is completed or rejected.
+The PSP also rejects every initialization after the deadline, so `EXPIRED` is safe here as well. A lost initialization is repeated only by the driver, with the same `Idempotency-Key`. Orders with `refund_status` `REQUESTED` are checked in the same way until the refund is completed or rejected.
 
 `GLOBAL_TRANSACTION_ID` can be used for the check when it is already known, e.g. for refunds. It cannot be used for a lost confirmation, because Parking receives it only with that confirmation.
 
