@@ -133,6 +133,9 @@ public sealed class StartSessionHandler(
             CreatedAt = now,
         };
 
+        // If no webhook comes, the background job asks the PSP.
+        order.ScheduleNextCheck(now);
+
         db.ParkingOrders.Add(order);
         session.StatusHistory.Add(Created(HistoryEntityType.Session, session.Id, SessionStatus.Pending, now));
         session.StatusHistory.Add(Created(HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, now));
@@ -158,6 +161,12 @@ public sealed class StartSessionHandler(
         if (order.Session.UserId != userId || order.OrderType != OrderType.New)
         {
             return new Error(ErrorType.Conflict, "idempotency_key_reused", "This Idempotency-Key was already used for another request.");
+        }
+
+        // Nothing was charged and this order can no longer be paid. The driver needs a new one, with a new key.
+        if (order.Status is OrderStatus.Failed or OrderStatus.Expired)
+        {
+            return new Error(ErrorType.Conflict, "payment_ended", "This payment has already ended without success. Start a new one.");
         }
 
         // Without a link the PSP did not answer last time, so it is asked again.

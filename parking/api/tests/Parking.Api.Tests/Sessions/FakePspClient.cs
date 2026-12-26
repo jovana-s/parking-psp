@@ -11,4 +11,6 @@ public sealed class FakePspClient : IPspClient
         var transactionId = $"fake-{request.MerchantOrderId}";
         return Task.FromResult(new PspPayment(transactionId, $"http://localhost:5102/pay/{transactionId}"));
     }
+
+    public Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct) => throw new NotSupportedException();
 }

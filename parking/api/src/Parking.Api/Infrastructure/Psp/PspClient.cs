@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -53,6 +54,28 @@ public sealed class PspClient(HttpClient http, IOptions<PspOptions> options, Tim
         }
 
         return new PspPayment(transaction.TransactionId, transaction.PaymentUrl);
+    }
+
+    public async Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct)
+    {
+        using var message = new HttpRequestMessage(
+            HttpMethod.Get, $"{TransactionsPath}?merchantOrderId={Uri.EscapeDataString(merchantOrderId)}");
+        Sign(message, body: []);
+
+        using var response = await http.SendAsync(message, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            // Only this code means that the PSP looked for the order. Another 404 can come e.g. from a wrong address.
+            var code = await ReadErrorCode(response, ct);
+            return response.StatusCode == HttpStatusCode.NotFound && code == "unknown_transaction"
+                ? null
+                : throw new PspException($"The PSP answered {(int)response.StatusCode} ({code}).", (int)response.StatusCode, code);
+        }
+
+        var transaction = await response.Content.ReadFromJsonAsync<PspTransaction>(ct);
+        return transaction is { TransactionId.Length: > 0 and <= 64 } && transaction.MerchantOrderId == merchantOrderId
+            ? transaction
+            : throw new PspException("The PSP answered with another transaction than the one that was asked for.");
     }
 
     private void Sign(HttpRequestMessage message, byte[] body)

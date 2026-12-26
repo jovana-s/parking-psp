@@ -5,6 +5,7 @@ using Parking.Api.Common;
 using Parking.Api.Features.Auth;
 using Parking.Api.Features.Payments;
 using Parking.Api.Features.Sessions;
+using Parking.Api.Features.StatusChecks;
 using Parking.Api.Features.Vehicles;
 using Parking.Api.Features.Zones;
 using Parking.Api.Infrastructure.Persistence;
@@ -49,6 +50,7 @@ builder.Services.AddHostedService<SessionExpiryWorker>();
 builder.Services.AddScoped<PaymentOutcome>();
 builder.Services.AddScoped<ReceiveWebhookHandler>();
 builder.Services.AddScoped<GetPaymentHandler>();
+builder.Services.AddStatusChecks();
 
 builder.Services
     .AddOptions<PspOptions>()

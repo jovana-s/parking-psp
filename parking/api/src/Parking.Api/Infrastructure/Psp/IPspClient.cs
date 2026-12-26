@@ -17,4 +17,8 @@ public sealed record PspPayment(string TransactionId, string PaymentUrl);
 public interface IPspClient
 {
     Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct);
+
+    /// <summary>Asks how the payment of an order stands.</summary>
+    /// <returns>Null when the PSP does not know the order, e.g. because the request to start the payment never arrived.</returns>
+    Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct);
 }

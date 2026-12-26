@@ -167,6 +167,7 @@ export default {
     payment_unavailable: 'Plaćanje trenutno nije dostupno. Pokušajte ponovo.',
     payment_not_found: 'Plaćanje ne postoji.',
     idempotency_key_invalid: 'Zahtev nije ispravan. Osvežite stranicu i pokušajte ponovo.',
+    payment_ended: 'Prethodno plaćanje je završeno bez naplate. Pokušajte ponovo.',
     idempotency_key_reused: 'Zahtev nije ispravan. Osvežite stranicu i pokušajte ponovo.',
     network: 'Server nije dostupan. Proverite vezu i pokušajte ponovo.',
     unknown: 'Došlo je do greške. Pokušajte ponovo.',

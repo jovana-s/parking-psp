@@ -1,17 +1,8 @@
 using Parking.Api.Infrastructure.Persistence;
+using Parking.Api.Infrastructure.Psp;
 using Parking.Domain;
 
 namespace Parking.Api.Features.Payments;
-
-/// <summary>The transaction as the PSP describes it (the transaction object of the contract).</summary>
-public sealed record PspTransaction(
-    string? TransactionId,
-    string? MerchantOrderId,
-    string? Status,
-    decimal? Amount,
-    string? Currency,
-    string? GlobalTransactionId,
-    DateTimeOffset? AcquirerTimestamp);
 
 public enum OutcomeResult
 {
@@ -85,16 +76,48 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
         }
         else
         {
-            order.MarkNotPaid(outcome, transaction.GlobalTransactionId);
-            Record(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, $"PSP status {transaction.Status}.", now);
-            order.Session.CancelUnpaid();
-            Record(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, "The order was not paid.", now);
+            EndUnpaid(order, outcome, transaction.GlobalTransactionId, source, $"PSP status {transaction.Status}.", now);
         }
 
-        logger.LogInformation("Order {MerchantOrderId} is {OrderStatus}, session {SessionId} is {SessionStatus}",
-            order.MerchantOrderId, order.Status, order.SessionId, order.Session.Status);
+        LogChange(order);
         return OutcomeResult.Applied;
     }
+
+    /// <summary>
+    /// The PSP does not know the order and it is too late to pay it, so nothing was or will be charged. An order that has
+    /// ended in the meantime stays as it is.
+    /// </summary>
+    /// <param name="order">Locked by the caller and loaded with its session. The caller saves the changes.</param>
+    public void ExpireUnknown(ParkingOrder order, DateTime now)
+    {
+        if (order.Status != OrderStatus.PendingPayment)
+        {
+            return;
+        }
+
+        if (order.PspTransactionId is not null)
+        {
+            // The PSP once opened this transaction, so its data was lost or the parking system asks as another merchant.
+            logger.LogCritical("The PSP no longer knows transaction {TransactionId} of order {MerchantOrderId}",
+                order.PspTransactionId, order.MerchantOrderId);
+        }
+
+        EndUnpaid(order, OrderStatus.Expired, null, StatusChangeSource.StatusCheck, "The PSP does not know the order.", now);
+        LogChange(order);
+    }
+
+    private void EndUnpaid(
+        ParkingOrder order, OrderStatus outcome, string? globalTransactionId, StatusChangeSource source, string details, DateTime now)
+    {
+        order.MarkNotPaid(outcome, globalTransactionId);
+        Record(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, details, now);
+        order.Session.CancelUnpaid();
+        Record(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, "The order was not paid.", now);
+    }
+
+    private void LogChange(ParkingOrder order) =>
+        logger.LogInformation("Order {MerchantOrderId} is {OrderStatus}, session {SessionId} is {SessionStatus}",
+            order.MerchantOrderId, order.Status, order.SessionId, order.Session.Status);
 
     private void Pay(ParkingOrder order, PspTransaction transaction, StatusChangeSource source, DateTime now)
     {

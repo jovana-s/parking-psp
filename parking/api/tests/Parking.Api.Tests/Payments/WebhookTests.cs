@@ -44,7 +44,7 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting("Psp:KeyId", "test-key");
             host.UseSetting("Psp:Secret", RequestSecret);
             host.UseSetting("Psp:WebhookSecret", WebhookSecret);
-            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
+            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock).RemoveStatusWorker());
         });
         _client = _factory.CreateClient();
         await CreatePendingOrder();

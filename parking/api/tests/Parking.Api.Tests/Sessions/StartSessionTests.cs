@@ -33,6 +33,7 @@ public class StartSessionTests(DatabaseFixture database)
         Assert.Equal((OrderStatus.PendingPayment, 120m, "RSD"), (order.Status, order.Amount, order.Currency));
         Assert.Equal(_clock.GetUtcNow().UtcDateTime.AddMinutes(10), order.ExpiresAt);
         Assert.Equal(DateTimeKind.Utc, order.ExpiresAt.Kind);
+        Assert.Equal(_clock.GetUtcNow().UtcDateTime.AddMinutes(1), order.NextCheckAt);
         Assert.Equal(order.PaymentUrl, result.Value.PaymentUrl);
         Assert.Equal(2, session.StatusHistory.Count);
     }
@@ -100,6 +101,27 @@ public class StartSessionTests(DatabaseFixture database)
         Assert.Equal("payment_unavailable", whileDown.Error?.Code);
         Assert.True(retry.IsSuccess);
         Assert.Equal(1, await db2.ParkingOrders.CountAsync(o => o.IdempotencyKey == key));
+    }
+
+    [Fact]
+    public async Task A_payment_that_ended_without_success_needs_a_new_request()
+    {
+        var (userId, vehicleId) = await CreateUserWithVehicle();
+        var command = new StartSessionCommand(SeedData.Zone1Id, vehicleId, 60, 120m);
+        var key = NewKey();
+        await using var db = database.CreateContext();
+        var started = await Handler(db).Handle(userId, key, command, default);
+        var order = await db.ParkingOrders.Include(o => o.Session).SingleAsync(o => o.IdempotencyKey == key);
+        order.MarkNotPaid(OrderStatus.Expired, null);
+        order.Session.CancelUnpaid();
+        await db.SaveChangesAsync();
+
+        await using var db2 = database.CreateContext();
+        var repeated = await Handler(db2).Handle(userId, key, command, default);
+        var again = await Handler(db2).Handle(userId, NewKey(), command, default);
+
+        Assert.Equal("payment_ended", repeated.Error?.Code);
+        Assert.NotEqual(started.Value.SessionId, again.Value.SessionId);
     }
 
     [Fact]
@@ -206,5 +228,7 @@ public class StartSessionTests(DatabaseFixture database)
 
         public Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct) =>
             IsDown ? throw new HttpRequestException("PSP is down") : new FakePspClient().InitiatePayment(request, ct);
+
+        public Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct) => throw new NotSupportedException();
     }
 }

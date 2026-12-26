@@ -2,6 +2,12 @@ namespace Parking.Domain;
 
 public class ParkingOrder
 {
+    private static readonly TimeSpan MinCheckWait = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxCheckWait = TimeSpan.FromHours(1);
+
+    /// <summary>The clocks of the parking system and the PSP may differ a little.</summary>
+    private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(1);
+
     public Guid Id { get; set; }
     public string MerchantOrderId { get; set; } = string.Empty;
     public Guid SessionId { get; set; }
@@ -28,6 +34,20 @@ public class ParkingOrder
 
     public ParkingSession Session { get; set; } = null!;
     public SessionExtension? Extension { get; set; }
+
+    /// <summary>The PSP opens no payment after the deadline, so an order it does not know by now will never be paid.</summary>
+    public bool IsTooLateToPay(DateTime now) => now >= ExpiresAt + ClockTolerance;
+
+    /// <summary>
+    /// Every minute until the deadline, when most payments end. After it only an unavailable PSP can keep the order waiting,
+    /// so the waits grow: each is as long as the time since the deadline, at most an hour.
+    /// </summary>
+    public void ScheduleNextCheck(DateTime now)
+    {
+        EnsurePendingPayment();
+        var wait = now - ExpiresAt;
+        NextCheckAt = now + (wait < MinCheckWait ? MinCheckWait : wait > MaxCheckWait ? MaxCheckWait : wait);
+    }
 
     /// <summary>The payment is confirmed. Only an order that waits for its payment can change.</summary>
     /// <param name="paidAt">The moment of payment as recorded by the bank.</param>

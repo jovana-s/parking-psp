@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Parking.Api.Features.Auth;
@@ -86,6 +87,7 @@ public sealed class AuthFlowTests(DatabaseFixture database) : IDisposable
             host.UseSetting("Psp:KeyId", "test-key");
             host.UseSetting("Psp:Secret", Convert.ToBase64String(new byte[32]));
             host.UseSetting("Psp:WebhookSecret", Convert.ToBase64String(new byte[32]));
+            host.ConfigureTestServices(services => services.RemoveStatusWorker());
         });
         _disposables.Add(factory);
 

@@ -60,6 +60,36 @@ public sealed class PspClientTests
         Assert.Equal("deadline_passed", error.Code);
     }
 
+    [Fact]
+    public async Task A_status_check_is_signed_and_returns_the_transaction()
+    {
+        var psp = new RecordingPsp(HttpStatusCode.OK,
+            """{"transactionId":"t-1","merchantOrderId":"order-1","status":"SUCCESS","amount":110.00,"currency":"RSD","paymentMethod":"CARD","globalTransactionId":"g-1","acquirerTimestamp":"2026-12-18T13:32:41.507Z","expiresAt":"2026-12-18T13:40:00.000Z","refund":null}""");
+
+        var transaction = await Client(psp).GetTransaction("order-1", CancellationToken.None);
+
+        Assert.Equal("http://psp.test/api/v1/transactions?merchantOrderId=order-1", psp.Request!.RequestUri!.ToString());
+        Assert.Equal(
+            RequestSigner.Sign(Convert.FromBase64String(Secret),
+                RequestSigner.CanonicalString("GET", "/api/v1/transactions?merchantOrderId=order-1", "1797600600", [])),
+            Header(psp.Request, RequestSigner.SignatureHeader));
+        Assert.Equal(
+            new PspTransaction("t-1", "order-1", "SUCCESS", 110.00m, "RSD", "g-1", new DateTimeOffset(2026, 12, 18, 13, 32, 41, 507, TimeSpan.Zero)),
+            transaction);
+    }
+
+    [Fact]
+    public async Task Only_the_agreed_answer_means_that_the_PSP_does_not_know_the_order()
+    {
+        var unknown = new RecordingPsp(HttpStatusCode.NotFound, """{"status":404,"code":"unknown_transaction"}""");
+        var wrongAddress = new RecordingPsp(HttpStatusCode.NotFound, "<html>Not found</html>");
+        var anotherOrder = new RecordingPsp(HttpStatusCode.OK, """{"transactionId":"t-1","merchantOrderId":"order-2","status":"SUCCESS"}""");
+
+        Assert.Null(await Client(unknown).GetTransaction("order-1", CancellationToken.None));
+        await Assert.ThrowsAsync<PspException>(() => Client(wrongAddress).GetTransaction("order-1", CancellationToken.None));
+        await Assert.ThrowsAsync<PspException>(() => Client(anotherOrder).GetTransaction("order-1", CancellationToken.None));
+    }
+
     private static PaymentRequest ContractOrder() => new(
         "4f1c2b9e8d7a4c3b9e1f2a3b4c5d6e7f",
         110.00m,
@@ -84,7 +114,7 @@ public sealed class PspClientTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Request = request;
-            Body = await request.Content!.ReadAsStringAsync(ct);
+            Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
             return new HttpResponseMessage(status) { Content = new StringContent(response, Encoding.UTF8, "application/json") };
         }
     }

@@ -63,9 +63,11 @@ export default function NewSessionPage() {
   }, [zone, minutes, durations])
 
   // One key per choice: a double click repeats the same request, a different choice is a new request.
+  // After a payment that ended without success the same choice is a new request too.
+  const [endedPayments, setEndedPayments] = useState(0)
   const idempotencyKey = useMemo(
     () => newIdempotencyKey(),
-    [zoneId, vehicleId, minutes, quote?.amount],
+    [zoneId, vehicleId, minutes, quote?.amount, endedPayments],
   )
 
   async function pay(event) {
@@ -83,6 +85,7 @@ export default function NewSessionPage() {
     } catch (err) {
       setPayError(errorText(err))
       setPaying(false)
+      if (err.code === 'payment_ended') setEndedPayments((count) => count + 1)
       if (err.code === 'price_changed') {
         // Show the new price; the driver confirms it with another click.
         api(`/zones/${zoneId}/price?minutes=${minutes}`).then(setQuote).catch(() => {})
