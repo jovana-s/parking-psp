@@ -70,6 +70,7 @@ $settings.PSP_ENCRYPTION_KEY = New-Key
 $settings.BANK_ENCRYPTION_KEY = New-Key
 $settings.BANK_PAN_HASH_KEY = New-Key
 $settings.BANK_CVV_KEY = New-Key
+$settings.BANK_JWT_SECRET = New-Key
 Save-Settings
 docker compose down --volumes
 Assert-Success 'Removing the previous load test environment'

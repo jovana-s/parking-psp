@@ -78,6 +78,7 @@ services:
       SecretEncryption__Keys__v1: ${BANK_ENCRYPTION_KEY}
       CardSecurity__PanHashKey: ${BANK_PAN_HASH_KEY}
       CardSecurity__CvvKey: ${BANK_CVV_KEY}
+      Jwt__Secret: ${BANK_JWT_SECRET}
     ports: ["127.0.0.1:5203:8080"]
 
   # The simulated drivers. The page with the controls and the charts: http://localhost:8089
