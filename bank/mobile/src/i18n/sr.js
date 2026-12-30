@@ -1,0 +1,47 @@
+// Serbian (Latin) texts of the app. Keys are in English; another language is a file with the same keys.
+export default {
+  login: {
+    title: 'Mobilna banka',
+    username: 'Korisničko ime',
+    password: 'Lozinka',
+    submit: 'Prijavi se',
+  },
+  scan: {
+    title: 'Skenirajte QR kod',
+    hint: 'Usmerite kameru na kod sa stranice za plaćanje.',
+    permission: 'Za skeniranje je potrebna dozvola za kameru.',
+    allow: 'Dozvoli kameru',
+    openSettings: 'Otvori podešavanja telefona',
+    again: 'Skeniraj ponovo',
+    logout: 'Odjava',
+  },
+  confirm: {
+    title: 'Potvrda plaćanja',
+    payee: 'Primalac',
+    account: 'Sa računa',
+    available: 'Raspoloživo',
+    deadline: 'Platiti do',
+    pay: 'Plati {amount}',
+    cancel: 'Odustani',
+    unknown: 'Nismo dobili odgovor banke, pa ne znamo da li je plaćeno. Pritisnite „Plati“ ponovo: isti kod ne može biti naplaćen dva puta.',
+  },
+  result: {
+    approved: 'Plaćeno',
+    declined: 'Plaćanje je odbijeno',
+    insufficientFunds: 'Na računu nema dovoljno novca. Kod se više ne može iskoristiti, pa pokrenite novo plaćanje.',
+    time: 'Vreme',
+    transaction: 'Broj transakcije',
+    done: 'Novo skeniranje',
+  },
+  errors: {
+    invalid_credentials: 'Pogrešno korisničko ime ili lozinka. Posle više pogrešnih pokušaja prijava je zaključana 30 minuta.',
+    session_expired: 'Prijava je istekla. Prijavite se ponovo.',
+    invalid_qr_code: 'Ovo nije IPS QR kod za plaćanje.',
+    unknown_payment: 'Banka ne poznaje ovo plaćanje.',
+    qr_code_changed: 'Kod je izmenjen i ne može se platiti.',
+    payment_expired: 'Rok za ovo plaćanje je istekao.',
+    payment_finished: 'Ovo plaćanje je već završeno.',
+    network: 'Banka trenutno nije dostupna. Proverite vezu i pokušajte ponovo.',
+    unknown: 'Došlo je do greške. Pokušajte ponovo.',
+  },
+}

@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Mobilna banka",
+    "slug": "bank-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["android", "ios"],
+    "ios": { "bundleIdentifier": "rs.simulator.bankmobile" },
+    "android": { "package": "rs.simulator.bankmobile" },
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kamera je potrebna za skeniranje QR koda.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}
