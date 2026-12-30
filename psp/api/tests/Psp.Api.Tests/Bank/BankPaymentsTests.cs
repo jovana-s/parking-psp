@@ -5,6 +5,8 @@ using Microsoft.Extensions.Time.Testing;
 using Psp.Api.Tests.Persistence;
 using Psp.BankIntegration;
 using Psp.Plugins.Abstractions;
+using Psp.Plugins.Card;
+using Psp.Plugins.Qr;
 
 namespace Psp.Api.Tests.Bank;
 
@@ -82,7 +84,28 @@ public sealed class BankPaymentsTests(DatabaseFixture database)
         Assert.Equal(_bank.Requests[0].Body, _bank.Requests[1].Body);
     }
 
+    [Fact]
+    public async Task The_card_and_the_qr_code_differ_only_in_what_the_bank_shows()
+    {
+        foreach (var code in new[] { "CARD", "QR_IPS" })
+        {
+            // The bank gives every payment its own ID.
+            _bank.Answers.Enqueue((HttpStatusCode.Created, Opened.Replace("q3Jx9vR2", Guid.NewGuid().ToString("N")[..8])));
+            await using var db = database.CreateBankContext();
+            var payments = new BankPayments(new BankRequestStore(db, _clock), Client(), _clock);
+            IPaymentMethodPlugin plugin = code == "CARD" ? new CardPaymentPlugin(payments) : new QrPaymentPlugin(payments);
+
+            Assert.Equal(code, plugin.Code);
+            Assert.True(plugin.Supports("EUR"));
+            await plugin.Start(_payment with { TransactionId = Guid.NewGuid() }, CancellationToken.None);
+        }
+
+        Assert.Contains("\"paymentMethod\":\"CARD\"", _bank.Requests[0].Body);
+        Assert.Contains("\"paymentMethod\":\"QR\"", _bank.Requests[1].Body);
+    }
+
     [Theory]
+    [InlineData(422, "exchange_rate_unavailable", PaymentStartOutcome.Rejected)]
     [InlineData(422, "merchant_inactive", PaymentStartOutcome.Rejected)]
     [InlineData(422, "deadline_passed", PaymentStartOutcome.Expired)]
     public async Task A_refusal_from_the_contract_is_final(int status, string code, PaymentStartOutcome expected)

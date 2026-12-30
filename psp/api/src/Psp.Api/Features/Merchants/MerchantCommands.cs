@@ -9,6 +9,8 @@ namespace Psp.Api.Features.Merchants;
 /// dotnet run --project src/Psp.Api -- register-merchant --merchant-id PARKING-001 --name "Online parking"
 ///     --success-url ... --failed-url ... --error-url ... --webhook-url ...
 ///     --payment-method CARD:bankMerchantId=BANK-MERCH-001 [--json]
+/// dotnet run --project src/Psp.Api -- add-payment-method --merchant-id PARKING-001
+///     --payment-method QR_IPS:bankMerchantId=BANK-MERCH-001 [--json]
 /// dotnet run --project src/Psp.Api -- issue-api-key --merchant-id PARKING-001 [--json]
 /// </code>
 /// The secrets are printed once and never again: the PSP keeps them only encrypted.
@@ -16,9 +18,10 @@ namespace Psp.Api.Features.Merchants;
 public static class MerchantCommands
 {
     private const string Register = "register-merchant";
+    private const string AddMethod = "add-payment-method";
     private const string IssueKey = "issue-api-key";
 
-    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Register or IssueKey;
+    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Register or AddMethod or IssueKey;
 
     public static async Task<int> Run(IServiceProvider services, string[] args)
     {
@@ -58,6 +61,23 @@ public static class MerchantCommands
                     ]);
             }
 
+            case AddMethod:
+            {
+                if (!TryGetRequired(options, out var missing, "merchant-id", "payment-method"))
+                {
+                    return Usage($"Missing option --{missing}.");
+                }
+
+                if (!TryParsePaymentMethods(options["payment-method"], out var methods) || methods.Count != 1)
+                {
+                    return Usage("--payment-method is written once, as CODE or CODE:setting=value,setting=value.");
+                }
+
+                var result = await scope.ServiceProvider.GetRequiredService<AddPaymentMethodHandler>()
+                    .Handle(new AddPaymentMethodCommand(options["merchant-id"][0], methods[0]), ct);
+                return Print(result, json, code => [("payment method", code)], hasSecrets: false);
+            }
+
             default:
             {
                 if (!TryGetRequired(options, out var missing, "merchant-id"))
@@ -72,7 +92,7 @@ public static class MerchantCommands
         }
     }
 
-    private static int Print<T>(Result<T> result, bool json, Func<T, (string Name, string Value)[]> fields)
+    private static int Print<T>(Result<T> result, bool json, Func<T, (string Name, string Value)[]> fields, bool hasSecrets = true)
     {
         if (!result.IsSuccess)
         {
@@ -88,7 +108,9 @@ public static class MerchantCommands
             return 0;
         }
 
-        Console.WriteLine("Done. Give these values to the merchant now: the secrets are shown only once and cannot be read again.");
+        Console.WriteLine(hasSecrets
+            ? "Done. Give these values to the merchant now: the secrets are shown only once and cannot be read again."
+            : "Done.");
         foreach (var (name, value) in values)
         {
             Console.WriteLine($"  {name,-16} {value}");
@@ -172,6 +194,7 @@ public static class MerchantCommands
         Console.Error.WriteLine(problem);
         Console.Error.WriteLine($"Usage: {Register} --merchant-id ID --name NAME --success-url URL --failed-url URL --error-url URL "
             + "--webhook-url URL --payment-method CODE[:setting=value,...] (repeatable) [--json]");
+        Console.Error.WriteLine($"       {AddMethod} --merchant-id ID --payment-method CODE[:setting=value,...] [--json]");
         Console.Error.WriteLine($"       {IssueKey} --merchant-id ID [--json]");
         return 2;
     }

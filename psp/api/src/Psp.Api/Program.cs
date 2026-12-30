@@ -16,6 +16,7 @@ using Psp.Api.Infrastructure.Security;
 using Psp.BankIntegration;
 using Psp.Plugins.Abstractions;
 using Psp.Plugins.Card;
+using Psp.Plugins.Qr;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,6 +44,7 @@ builder.Services.AddStatusChecks();
 builder.Services.AddRefunds();
 
 builder.Services.AddScoped<RegisterMerchantHandler>();
+builder.Services.AddScoped<AddPaymentMethodHandler>();
 builder.Services.AddScoped<IssueApiKeyHandler>();
 builder.Services.AddScoped<InitTransactionHandler>();
 builder.Services.AddScoped<GetTransactionHandler>();
@@ -56,6 +58,7 @@ builder.Services.AddScoped<ICustomerReturnHandler, CustomerReturnHandler>();
 
 // The ways to pay: a new one is a new project and one line here.
 builder.Services.AddScoped<IPaymentMethodPlugin, CardPaymentPlugin>();
+builder.Services.AddScoped<IPaymentMethodPlugin, QrPaymentPlugin>();
 // Shared by the plug-ins that pay through the bank.
 builder.Services.AddDbContext<BankDbContext>(options => BankDbContext.Configure(options, connectionString));
 builder.Services.AddScoped<BankRequestStore>();

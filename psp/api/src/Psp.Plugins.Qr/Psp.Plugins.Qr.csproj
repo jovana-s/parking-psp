@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Psp.Plugins.Qr</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Psp.Plugins.Abstractions\Psp.Plugins.Abstractions.csproj" />
+    <ProjectReference Include="..\Psp.BankIntegration\Psp.BankIntegration.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -63,6 +63,25 @@ public sealed class MerchantOnboardingTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_registered_merchant_can_add_a_payment_method_once()
+    {
+        var merchantId = NewMerchantId();
+        await Register(merchantId);
+
+        Assert.True((await AddMethod(merchantId, "QR_IPS")).IsSuccess);
+        Assert.Equal("already_subscribed", (await AddMethod(merchantId, "QR_IPS")).Error?.Code);
+        Assert.Equal("unknown_payment_method", (await AddMethod(merchantId, "PAYPAL")).Error?.Code);
+        Assert.Equal("merchant_not_found", (await AddMethod(NewMerchantId(), "QR_IPS")).Error?.Code);
+
+        await using var db = database.CreateContext();
+        var client = await db.Clients.Include(c => c.PaymentMethods).ThenInclude(m => m.PaymentMethod).SingleAsync(c => c.MerchantId == merchantId);
+        Assert.Equal(["CARD", "QR_IPS"], client.PaymentMethods.Where(m => m.Active).Select(m => m.PaymentMethod.Code).Order());
+        var added = client.PaymentMethods.Single(m => m.PaymentMethod.Code == "QR_IPS");
+        Assert.Equal("""{"bankMerchantId":"BANK-MERCH-001"}""",
+            _protector.Unprotect(added.ConfigEncrypted, SecretPurposes.PaymentMethodConfig(client.Id, added.PaymentMethodId)));
+    }
+
+    [Fact]
     public async Task During_a_rotation_both_keys_work_and_a_third_active_key_is_refused()
     {
         var merchantId = NewMerchantId();
@@ -84,6 +103,14 @@ public sealed class MerchantOnboardingTests(DatabaseFixture database)
             new RegisterMerchantCommand(
                 merchantId, "Test merchant", successUrl, "https://merchant.test/failed", "https://merchant.test/error",
                 "https://merchant.test/webhook", [new PaymentMethodSubscription(paymentMethod, """{"bankMerchantId":"BANK-MERCH-001"}""")]),
+            CancellationToken.None);
+    }
+
+    private async Task<Result<string>> AddMethod(string merchantId, string code)
+    {
+        await using var db = database.CreateContext();
+        return await new AddPaymentMethodHandler(db, _protector, _clock).Handle(
+            new AddPaymentMethodCommand(merchantId, new PaymentMethodSubscription(code, """{"bankMerchantId":"BANK-MERCH-001"}""")),
             CancellationToken.None);
     }
 

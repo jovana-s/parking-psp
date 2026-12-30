@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Psp.Api.Common;
 using Psp.Api.Infrastructure.Persistence;
@@ -6,9 +5,6 @@ using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
 
 namespace Psp.Api.Features.Merchants;
-
-/// <param name="Config">The plug-in's settings for this merchant as a JSON object, e.g. {"bankMerchantId":"BANK-MERCH-001"}.</param>
-public sealed record PaymentMethodSubscription(string Code, string Config);
 
 public sealed record RegisterMerchantCommand(
     string MerchantId,
@@ -29,7 +25,6 @@ public sealed record RegisteredMerchant(string MerchantId, IssuedApiKey ApiKey, 
 public sealed class RegisterMerchantHandler(PspDbContext db, SecretProtector protector, TimeProvider clock)
 {
     private const int MaxUrlLength = 500;
-    private const int MaxConfigLength = 1000;
 
     public async Task<Result<RegisteredMerchant>> Handle(RegisterMerchantCommand command, CancellationToken ct)
     {
@@ -64,16 +59,8 @@ public sealed class RegisterMerchantHandler(PspDbContext db, SecretProtector pro
             WebhookSecretEncrypted = protector.Protect(webhookSecret, SecretPurposes.WebhookSecret(clientId)),
             CreatedAt = now,
             ApiKeys = [key],
-            PaymentMethods = methods.Select(method => new ClientPaymentMethod
-            {
-                ClientId = clientId,
-                PaymentMethodId = method.Id,
-                Active = true,
-                ConfigEncrypted = protector.Protect(
-                    command.PaymentMethods.Single(m => m.Code == method.Code).Config,
-                    SecretPurposes.PaymentMethodConfig(clientId, method.Id)),
-                SubscribedAt = now,
-            }).ToList(),
+            PaymentMethods = methods.Select(method => PaymentMethodSubscriptions.Create(
+                clientId, method.Id, command.PaymentMethods.Single(m => m.Code == method.Code).Config, protector, now)).ToList(),
         };
         db.Clients.Add(client);
 
@@ -118,29 +105,7 @@ public sealed class RegisterMerchantHandler(PspDbContext db, SecretProtector pro
             return new Error(ErrorType.Validation, "no_payment_method", "Subscribe the merchant to at least one payment method.");
         }
 
-        foreach (var method in command.PaymentMethods)
-        {
-            if (method.Config is not { Length: <= MaxConfigLength } || !IsJsonObject(method.Config))
-            {
-                return new Error(ErrorType.Validation, "invalid_payment_method_config",
-                    $"The settings of {method.Code} must be a JSON object of at most {MaxConfigLength} characters.");
-            }
-        }
-
-        return null;
-    }
-
-    private static bool IsJsonObject(string json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        return command.PaymentMethods.Select(PaymentMethodSubscriptions.Check).FirstOrDefault(error => error is not null);
     }
 
     // 3 to 32 capital letters, digits and hyphens, starting with a letter or a digit (e.g. PARKING-001).
