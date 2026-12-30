@@ -3,6 +3,7 @@ import { useAuth } from './auth.jsx'
 import Layout from './components/Layout.jsx'
 import { t } from './i18n/index.js'
 import NotFound from './pages/NotFound.jsx'
+import ExtendSessionPage from './pages/ExtendSessionPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import NewSessionPage from './pages/NewSessionPage.jsx'
 import PaymentResultPage from './pages/PaymentResultPage.jsx'
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/sessions" replace />} />
           <Route path="/sessions" element={<SessionsPage />} />
           <Route path="/sessions/new" element={<NewSessionPage />} />
+          <Route path="/sessions/:sessionId/extend" element={<ExtendSessionPage />} />
           <Route path="/payments/:outcome" element={<PaymentResultPage />} />
           <Route path="/vehicles" element={<VehiclesPage />} />
           <Route path="/zones" element={<ZonesPage />} />

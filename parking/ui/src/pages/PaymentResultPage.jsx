@@ -50,30 +50,37 @@ export default function PaymentResultPage() {
   if (!payment) return <p className="muted">{t('common.loading')}</p>
 
   const view = viewOf(payment, gaveUp)
-  const canRetry = payment.status === 'Failed' || payment.status === 'Expired'
+  const texts = payment.type === 'Extension' ? 'payment.extension' : 'payment'
+  const link = linkOf(payment)
 
   return (
     <>
       <h1>{t('payment.title')}</h1>
       <div className="card narrow-card" aria-live="polite">
-        <h2 className={view.className}>{t(`payment.${view.text}.title`)}</h2>
-        <p>{t(`payment.${view.text}.text`, { until: payment.endsAt ? dateTime(payment.endsAt) : '' })}</p>
+        <h2 className={view.className}>{t(`${texts}.${view.text}.title`)}</h2>
+        <p>{t(`${texts}.${view.text}.text`, { until: payment.endsAt ? dateTime(payment.endsAt) : '' })}</p>
         <p className="muted">
           {payment.plate}, {tOr(`zones.names.${payment.zoneCode}`, payment.zoneName)},{' '}
           {t('newSession.minutes', { minutes: payment.minutes })}, {money(payment.amount, payment.currency)}
         </p>
-        <Link className="button" to={canRetry ? '/sessions/new' : '/sessions'}>
-          {t(canRetry ? 'payment.tryAgain' : 'payment.toSessions')}
-        </Link>
+        <Link className="button" to={link.to}>{t(link.text)}</Link>
       </div>
     </>
   )
 }
 
+/** After a payment that did not succeed the driver can try again. An extension only while the parking still runs. */
+function linkOf(payment) {
+  const notPaid = payment.status === 'Failed' || payment.status === 'Expired'
+  if (notPaid && payment.type === 'New') return { to: '/sessions/new', text: 'payment.tryAgain' }
+  if (notPaid && payment.sessionStatus === 'Active') return { to: `/sessions/${payment.sessionId}/extend`, text: 'payment.tryAgain' }
+  return { to: '/sessions', text: 'payment.toSessions' }
+}
+
 function viewOf(payment, gaveUp) {
   switch (payment.status) {
     case 'Paid':
-      // Paid, but the confirmation came after the paid time: the parking was not given and the money is returned.
+      // Paid, but the parking could not be given (e.g. the confirmation came after the paid time), so the money is returned.
       return payment.refundStatus === 'None'
         ? { text: 'paid', className: 'success' }
         : { text: `refund${payment.refundStatus}`, className: payment.refundStatus === 'Completed' ? 'success' : 'error' }

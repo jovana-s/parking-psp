@@ -19,8 +19,10 @@ export default function SessionsPage() {
   // A session whose time ran out while the page is open moves to the history without reloading.
   const isRunning = (s) => s.status === 'Active' && new Date(s.endsAt) > now
   const active = sessions.filter(isRunning)
-  const pending = sessions.filter((s) => s.status === 'Pending')
-  const history = sessions.filter((s) => !isRunning(s) && s.status !== 'Pending')
+  // The time can run out while an extension is being paid. The outcome decides whether the parking goes on.
+  const isWaiting = (s) => s.status === 'Pending' || (!isRunning(s) && isBeingExtended(s))
+  const pending = sessions.filter(isWaiting)
+  const history = sessions.filter((s) => !isRunning(s) && !isWaiting(s))
 
   return (
     <>
@@ -44,6 +46,9 @@ export default function SessionsPage() {
                 <strong>{duration(new Date(s.endsAt) - now)}</strong>
               </div>
               <p className="muted">{t('sessions.until', { time: dateTime(s.endsAt) })}</p>
+              {!isBeingExtended(s) && (
+                <Link className="button" to={`/sessions/${s.id}/extend`}>{t('sessions.extend')}</Link>
+              )}
               <Orders orders={s.orders} />
             </article>
           ))}
@@ -55,8 +60,8 @@ export default function SessionsPage() {
           <h2>{t('sessions.pending')}</h2>
           {pending.map((s) => (
             <article key={s.id} className="card session">
-              <SessionHeader session={s} />
-              <p className="muted">{t('sessions.pendingHint')}</p>
+              <SessionHeader session={s} status="Pending" />
+              <p className="muted">{t(s.status === 'Pending' ? 'sessions.pendingHint' : 'sessions.extensionPendingHint')}</p>
               <Orders orders={s.orders} />
             </article>
           ))}
@@ -81,6 +86,10 @@ export default function SessionsPage() {
   )
 }
 
+function isBeingExtended(session) {
+  return session.orders.some((o) => o.type === 'Extension' && o.status === 'PendingPayment')
+}
+
 function SessionHeader({ session, status = session.status }) {
   return (
     <div className="session-head">
@@ -99,7 +108,9 @@ function Orders({ orders }) {
         <li key={index}>
           <span>{t(`sessions.orderType.${o.type}`)}, {t('newSession.minutes', { minutes: o.minutes })}</span>
           <span>{money(o.amount, o.currency)}</span>
-          <span className="muted">{t(o.refundStatus === 'None' ? `sessions.orderStatus.${o.status}` : `sessions.refundStatus.${o.refundStatus}`)}</span>
+          <span className="muted">{o.paymentUrl
+              ? <a href={o.paymentUrl}>{t('sessions.continuePayment')}</a>
+              : t(o.refundStatus === 'None' ? `sessions.orderStatus.${o.status}` : `sessions.refundStatus.${o.refundStatus}`)}</span>
         </li>
       ))}
     </ul>

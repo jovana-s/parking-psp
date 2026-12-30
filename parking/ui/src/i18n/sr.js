@@ -89,6 +89,14 @@ export default {
     noVehicles: 'Da biste parkirali, prvo dodajte vozilo.',
     addVehicle: 'Dodaj vozilo',
   },
+  extendSession: {
+    title: 'Produženje parkinga',
+    current: 'Plaćeno do {time}',
+    duration: 'Produži za',
+    newEnd: 'Novi kraj: {time}',
+    pay: 'Plati produženje',
+    hint: 'Parking se produžava tek kada plaćanje bude potvrđeno.',
+  },
   sessions: {
     title: 'Moje sesije',
     empty: 'Još nemate nijedno parkiranje.',
@@ -98,6 +106,9 @@ export default {
     history: 'Istorija',
     remaining: 'Preostalo',
     until: 'Važi do {time}',
+    extend: 'Produži parking',
+    extensionPendingHint: 'Plaćeno vreme je isteklo. Čekamo ishod plaćanja produženja.',
+    continuePayment: 'nastavi plaćanje',
     status: {
       Pending: 'Čeka plaćanje',
       Active: 'Aktivno',
@@ -156,6 +167,40 @@ export default {
       title: 'Novac još nije vraćen',
       text: 'Parking nije pokrenut, a vraćanje novca nije uspelo. Obratite se podršci.',
     },
+    extension: {
+      paid: {
+        title: 'Parking je produžen',
+        text: 'Produženje je plaćeno. Parking važi do {until}.',
+      },
+      failed: {
+        title: 'Plaćanje nije uspelo',
+        text: 'Ništa nije naplaćeno i parking nije produžen. Plaćeno vreme je do {until}.',
+      },
+      expired: {
+        title: 'Rok za plaćanje je istekao',
+        text: 'Ništa nije naplaćeno i parking nije produžen. Plaćeno vreme je do {until}.',
+      },
+      checking: {
+        title: 'Proveravamo plaćanje...',
+        text: 'Čekamo potvrdu. Ne plaćajte ponovo.',
+      },
+      late: {
+        title: 'Potvrda još nije stigla',
+        text: 'Ne plaćajte ponovo. Kada potvrda stigne, novi kraj parkinga će se pojaviti u vašim sesijama.',
+      },
+      refundRequested: {
+        title: 'Parking nije produžen',
+        text: 'Plaćanje je uspelo, ali produženje više nije bilo moguće. Vraćamo vam novac.',
+      },
+      refundCompleted: {
+        title: 'Novac je vraćen',
+        text: 'Produženje više nije bilo moguće. Ceo iznos je vraćen na račun sa kog ste platili.',
+      },
+      refundFailed: {
+        title: 'Novac još nije vraćen',
+        text: 'Parking nije produžen, a vraćanje novca nije uspelo. Obratite se podršci.',
+      },
+    },
   },
   notFound: {
     title: 'Stranica ne postoji',
@@ -174,6 +219,12 @@ export default {
     zone_not_found: 'Parking zona ne postoji.',
     vehicle_not_found: 'Vozilo ne postoji.',
     duration_not_allowed: 'Izabrano trajanje nije dozvoljeno u ovoj zoni.',
+    session_not_found: 'Parkiranje ne postoji.',
+    session_not_active: 'Vreme je isteklo, pa parking više ne može da se produži.',
+    extension_not_allowed: 'U ovoj zoni parking ne može da se produži.',
+    extension_limit_reached: 'Iskoristili ste sva dozvoljena produženja u ovoj zoni.',
+    extension_in_progress: 'Plaćanje produženja je već u toku. Možete ga nastaviti u svojim sesijama.',
+    extension_not_needed: 'Parking se posle vašeg plaćenog vremena ne naplaćuje, pa produženje nije potrebno.',
     outside_billing_hours: 'Parking se u ovoj zoni sada ne naplaćuje.',
     price_changed: 'Cena se promenila. Proverite novu cenu i potvrdite ponovo.',
     vehicle_has_open_session: 'Ovo vozilo već ima aktivno parkiranje ili plaćanje u toku.',
