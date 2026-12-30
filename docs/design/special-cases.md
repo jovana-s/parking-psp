@@ -7,7 +7,7 @@
 | 3 | The user abandons the payment (closes the tab, loses the connection) | Until the deadline the driver can continue the payment with the same link. After the deadline the PSP asks the bank: if the bank has charged, the transaction moves to `SUCCESS` and the session is activated; it moves to `EXPIRED` only when the bank confirms that nothing was charged |
 | 4 | Double payment (double click) | `Idempotency-Key`, unique `MERCHANT_ORDER_ID`, payment method locked when chosen, single-use payment URL |
 | 5 | Delayed confirmation | Webhook plus pull status check, the redirect is only informative. If the paid time passed before the confirmation, the money is returned |
-| 6 | Concurrent extension | Optimistic concurrency (`version`) and at most one `PENDING` extension per session |
+| 6 | Concurrent extension | The session row is locked while an extension is checked and saved, at most one `PENDING` extension per session (unique index), optimistic concurrency (`version`) |
 | 7 | Parking expires while the extension is being paid | See the rule below |
 | 8 | Concurrent payments from the same account | Atomic reservation in the bank (`UPDATE ... WHERE balance - reserved >= amount`) |
 

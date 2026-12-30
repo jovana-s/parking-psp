@@ -42,7 +42,7 @@ Checks before the payment is initialized:
 
 The price is calculated from the current expiry of the session, not from the moment of the click.
 
-Two parallel requests (special case 6) cannot both succeed: the unique index on `pending_session_key` accepts only one `PENDING` extension per session. A repeated request with the same `Idempotency-Key` is not a conflict and returns the existing payment link.
+Two parallel requests (special case 6) cannot both succeed. The session row is locked while the extension is checked and saved, so the second request waits and then sees the first extension. The unique index on `pending_session_key` is the last protection: it accepts only one `PENDING` extension per session. A repeated request with the same `Idempotency-Key` is not a conflict and returns the existing payment link.
 
 ## 2. Confirmation
 
