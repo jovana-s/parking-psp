@@ -49,7 +49,8 @@ public sealed class CallbackSender(
             stan = callback.Payment.Stan,
             pspTimestamp = ToContractTime(callback.Payment.PspTimestamp),
             paymentId = callback.Payment.PaymentId,
-            status = callback.Transaction.Status == BankTransactionStatus.Approved ? "APPROVED" : "DECLINED",
+            // A payment refunded before the callback was sent had also been approved.
+            status = callback.Transaction.Status != BankTransactionStatus.Declined ? "APPROVED" : "DECLINED",
             globalTransactionId = callback.Transaction.GlobalTransactionId,
             acquirerTimestamp = ToContractTime(callback.Transaction.AcquirerTimestamp),
             amount = callback.Transaction.Amount,

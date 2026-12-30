@@ -10,7 +10,7 @@ namespace Psp.Api.Features.Transactions;
 /// </summary>
 /// <param name="PaymentMethod">Null until the customer chooses one.</param>
 /// <param name="GlobalTransactionId">Null until the payment service decides, like <paramref name="AcquirerTimestamp"/>.</param>
-/// <param name="Refund">Always null for now: there are no refunds yet.</param>
+/// <param name="Refund">The latest refund. Null when nobody asked for one.</param>
 public sealed record TransactionDetails(
     Guid TransactionId,
     string MerchantOrderId,
@@ -21,9 +21,9 @@ public sealed record TransactionDetails(
     string? GlobalTransactionId,
     string? AcquirerTimestamp,
     string ExpiresAt,
-    object? Refund)
+    RefundDetails? Refund)
 {
-    public static TransactionDetails From(Transaction transaction, string? paymentMethodCode) => new(
+    public static TransactionDetails From(Transaction transaction, string? paymentMethodCode, Refund? refund) => new(
         transaction.Id,
         transaction.MerchantOrderId,
         UpperSnakeEnumConverter<TransactionStatus>.ToText(transaction.Status),
@@ -33,8 +33,29 @@ public sealed record TransactionDetails(
         transaction.GlobalTransactionId,
         transaction.AcquirerTimestamp is { } time ? ToContractTime(time) : null,
         ToContractTime(transaction.ExpiresAt),
-        Refund: null);
+        refund is null ? null : RefundDetails.From(refund));
 
     /// <summary>The contract's format: UTC with milliseconds, e.g. 2026-12-18T13:30:00.123Z.</summary>
     public static string ToContractTime(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+}
+
+/// <param name="CompletedAt">When the money was given back. Null until then.</param>
+/// <param name="FailureReason">Null unless the refund failed.</param>
+public sealed record RefundDetails(
+    Guid RefundId,
+    string Status,
+    decimal Amount,
+    string Currency,
+    string RequestedAt,
+    string? CompletedAt,
+    string? FailureReason)
+{
+    public static RefundDetails From(Refund refund) => new(
+        refund.Id,
+        UpperSnakeEnumConverter<RefundStatus>.ToText(refund.Status),
+        refund.Amount,
+        refund.Currency,
+        TransactionDetails.ToContractTime(refund.RequestedAt),
+        refund.CompletedAt is { } time ? TransactionDetails.ToContractTime(time) : null,
+        refund.FailureReason);
 }

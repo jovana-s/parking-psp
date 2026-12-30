@@ -87,7 +87,7 @@ public sealed class AuthFlowTests(DatabaseFixture database) : IDisposable
             host.UseSetting("Psp:KeyId", "test-key");
             host.UseSetting("Psp:Secret", Convert.ToBase64String(new byte[32]));
             host.UseSetting("Psp:WebhookSecret", Convert.ToBase64String(new byte[32]));
-            host.ConfigureTestServices(services => services.RemoveStatusWorker());
+            host.ConfigureTestServices(services => services.RemoveWorkers());
         });
         _disposables.Add(factory);
 

@@ -13,7 +13,14 @@ public sealed class WebhookOutbox(PspDbContext db)
     /// Adds a message about the current status of the transaction. The caller saves it together with the status change, in
     /// the same database transaction: either both are saved or neither is.
     /// </summary>
-    public async Task AddStatusChange(Transaction transaction, DateTime now, CancellationToken ct)
+    public Task AddStatusChange(Transaction transaction, DateTime now, CancellationToken ct, Refund? refund = null) =>
+        Add("transaction.status_changed", transaction, refund, now, ct);
+
+    /// <summary>Adds a message that the money was not given back, so the transaction is still paid. Saved by the caller, as above.</summary>
+    public Task AddRefundFailed(Transaction transaction, Refund refund, DateTime now, CancellationToken ct) =>
+        Add("refund.failed", transaction, refund, now, ct);
+
+    private async Task Add(string eventType, Transaction transaction, Refund? refund, DateTime now, CancellationToken ct)
     {
         var methodCode = await db.PaymentMethods
             .Where(m => m.Id == transaction.PaymentMethodId)
@@ -24,9 +31,9 @@ public sealed class WebhookOutbox(PspDbContext db)
         var payload = JsonSerializer.Serialize(new
         {
             eventId,
-            eventType = "transaction.status_changed",
+            eventType,
             occurredAt = TransactionDetails.ToContractTime(now),
-            transaction = TransactionDetails.From(transaction, methodCode),
+            transaction = TransactionDetails.From(transaction, methodCode, refund),
         }, JsonSerializerOptions.Web);
 
         db.WebhookMessages.Add(new WebhookMessage(eventId, transaction.Id, transaction.ClientId, payload, now));

@@ -3,7 +3,7 @@ using Psp.Plugins.Abstractions;
 
 namespace Psp.BankIntegration;
 
-/// <summary>Opens payments in the bank and asks how they ended. Shared by all plug-ins that pay through the bank; they differ only in the payment method.</summary>
+/// <summary>Opens payments in the bank, asks how they ended and refunds them. Shared by all plug-ins that pay through the bank; they differ only in the payment method.</summary>
 public sealed class BankPayments(BankRequestStore requests, BankClient bank, TimeProvider clock)
 {
     /// <summary>Covers a small difference between the PSP's and the bank's clock.</summary>
@@ -54,6 +54,12 @@ public sealed class BankPayments(BankRequestStore requests, BankClient bank, Tim
             _ => throw new HttpRequestException($"The bank answered with an unknown or incomplete status ({answer.Status})."),
         };
     }
+
+    /// <exception cref="HttpRequestException">No usable answer, so it is unknown whether the money was given back.</exception>
+    public async Task<RefundResult> Refund(PaymentContext payment, RefundRequest refund, CancellationToken ct) =>
+        await bank.Refund(payment, refund, ct) is { } refusalCode
+            ? RefundResult.Refused($"The bank refused the refund: {refusalCode}.")
+            : RefundResult.Completed;
 
     private static string BankMerchantId(PaymentContext payment)
     {

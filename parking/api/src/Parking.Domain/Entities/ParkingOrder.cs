@@ -25,7 +25,7 @@ public class ParkingOrder
     /// <summary>Payment deadline.</summary>
     public DateTime ExpiresAt { get; set; }
     public DateTime? PaidAt { get; set; }
-    /// <summary>When to ask the PSP for the status next. Null when no check is needed.</summary>
+    /// <summary>When to ask the PSP next how the payment, or later the refund, stands. Null when there is nothing to ask.</summary>
     public DateTime? NextCheckAt { get; set; }
     public RefundStatus RefundStatus { get; set; }
     /// <summary>Set when a refund is requested. Repeated requests reuse it, a new attempt gets a new one.</summary>
@@ -76,7 +76,7 @@ public class ParkingOrder
     }
 
     /// <summary>The driver paid but did not get the parking. The order stays paid until the money is returned.</summary>
-    public void RequestRefund(string idempotencyKey)
+    public void RequestRefund(string idempotencyKey, DateTime now)
     {
         if (Status != OrderStatus.Paid || RefundStatus != RefundStatus.None)
         {
@@ -85,6 +85,30 @@ public class ParkingOrder
 
         RefundStatus = RefundStatus.Requested;
         RefundIdempotencyKey = idempotencyKey;
+        NextCheckAt = now;
+    }
+
+    /// <summary>The PSP usually tells the outcome itself, within seconds. Refunds are rare, so asking every minute is not a burden.</summary>
+    public void ScheduleNextRefundCheck(DateTime now)
+    {
+        EnsureRefundRequested();
+        NextCheckAt = now + MinCheckWait;
+    }
+
+    /// <param name="isMoneyReturned">False when the refund was refused: the order is paid, and the driver has neither the parking nor the money.</param>
+    public void EndRefund(bool isMoneyReturned)
+    {
+        EnsureRefundRequested();
+        RefundStatus = isMoneyReturned ? RefundStatus.Completed : RefundStatus.Failed;
+        NextCheckAt = null;
+    }
+
+    private void EnsureRefundRequested()
+    {
+        if (RefundStatus != RefundStatus.Requested)
+        {
+            throw new InvalidOperationException($"The refund of order {Id} is {RefundStatus}, not requested.");
+        }
     }
 
     private void EnsurePendingPayment()

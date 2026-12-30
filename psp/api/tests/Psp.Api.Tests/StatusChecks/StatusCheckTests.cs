@@ -230,7 +230,7 @@ public sealed class StatusCheckTests(DatabaseFixture database) : IAsyncLifetime
                 services.AddHttpClient<BankClient>().ConfigurePrimaryHttpMessageHandler(() => _bank);
                 if (!withWorker)
                 {
-                    services.RemoveStatusWorker();
+                    services.RemoveWorkers();
                 }
             });
         });

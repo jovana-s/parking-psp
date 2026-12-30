@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Parking.Api.Common;
 using Parking.Api.Features.Auth;
 using Parking.Api.Features.Payments;
+using Parking.Api.Features.Refunds;
 using Parking.Api.Features.Sessions;
 using Parking.Api.Features.StatusChecks;
 using Parking.Api.Features.Vehicles;
@@ -51,6 +52,7 @@ builder.Services.AddScoped<PaymentOutcome>();
 builder.Services.AddScoped<ReceiveWebhookHandler>();
 builder.Services.AddScoped<GetPaymentHandler>();
 builder.Services.AddStatusChecks();
+builder.Services.AddRefunds();
 
 builder.Services
     .AddOptions<PspOptions>()

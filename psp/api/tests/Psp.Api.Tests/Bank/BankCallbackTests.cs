@@ -49,7 +49,7 @@ public sealed class BankCallbackTests(DatabaseFixture database) : IAsyncLifetime
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(_clock);
-                services.RemoveStatusWorker();
+                services.RemoveWorkers();
                 // Only the callbacks tell the outcome here: asked for the status, the bank does not answer.
                 services.AddHttpClient<BankClient>().ConfigurePrimaryHttpMessageHandler(() => new FakeBankStatus());
             });

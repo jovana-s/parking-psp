@@ -9,7 +9,7 @@ namespace Bank.Api.Features.Payments;
 /// <summary>The key the PSP knows the payment by, also when the bank's answer with the payment ID was lost.</summary>
 public sealed record GetPaymentStatusQuery(string? MerchantId, string? Stan, DateTimeOffset? PspTimestamp);
 
-/// <param name="Status">CREATED, IN_PROGRESS, EXPIRED, APPROVED or DECLINED.</param>
+/// <param name="Status">CREATED, IN_PROGRESS, EXPIRED, APPROVED, DECLINED or REFUNDED.</param>
 /// <param name="GlobalTransactionId">Null until the bank decided, like the other two fields about the decision.</param>
 public sealed record PaymentStatusResponse(
     string PaymentId,

@@ -477,6 +477,54 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("psp_client_keys", (string)null);
                 });
 
+            modelBuilder.Entity("Bank.Domain.Refund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BankTransactionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("bank_transaction_id");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankTransactionId")
+                        .IsUnique();
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("refunds", (string)null);
+                });
+
             modelBuilder.Entity("Bank.Domain.BankTransaction", b =>
                 {
                     b.HasOne("Bank.Domain.Card", null)
@@ -559,6 +607,15 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("PspClient");
+                });
+
+            modelBuilder.Entity("Bank.Domain.Refund", b =>
+                {
+                    b.HasOne("Bank.Domain.BankTransaction", null)
+                        .WithOne()
+                        .HasForeignKey("Bank.Domain.Refund", "BankTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Bank.Domain.PspClient", b =>

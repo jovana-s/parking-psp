@@ -27,6 +27,7 @@ public sealed class GetTransactionHandler(PspDbContext db, AmountSigner amountSi
             {
                 Transaction = t,
                 MethodCode = db.PaymentMethods.Where(m => m.Id == t.PaymentMethodId).Select(m => m.Code).SingleOrDefault(),
+                Refund = db.Refunds.Where(r => r.TransactionId == t.Id).OrderByDescending(r => r.RequestedAt).FirstOrDefault(),
             })
             .SingleOrDefaultAsync(ct);
         if (found is null)
@@ -42,6 +43,6 @@ public sealed class GetTransactionHandler(PspDbContext db, AmountSigner amountSi
             return new Error(ErrorType.Rejected, "transaction_tampered", "The status of the transaction cannot be confirmed.");
         }
 
-        return TransactionDetails.From(found.Transaction, found.MethodCode);
+        return TransactionDetails.From(found.Transaction, found.MethodCode, found.Refund);
     }
 }

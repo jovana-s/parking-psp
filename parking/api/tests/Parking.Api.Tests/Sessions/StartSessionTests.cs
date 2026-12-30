@@ -230,5 +230,7 @@ public class StartSessionTests(DatabaseFixture database)
             IsDown ? throw new HttpRequestException("PSP is down") : new FakePspClient().InitiatePayment(request, ct);
 
         public Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<PspRefund> RequestRefund(RefundRequest request, CancellationToken ct) => throw new NotSupportedException();
     }
 }

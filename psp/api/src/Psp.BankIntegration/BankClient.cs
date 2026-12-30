@@ -24,6 +24,7 @@ public sealed record BankPaymentStatus(
 public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, TimeProvider clock)
 {
     private const string PaymentsPath = "api/v1/payments";
+    private const string RefundsPath = "api/v1/refunds";
 
     /// <summary>
     /// Opens the payment. Sending the same request again is safe: the bank recognizes the merchant ID, STAN and
@@ -60,14 +61,7 @@ public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, T
                     : throw new HttpRequestException("The bank answered without a payment ID or a valid payment address.");
         }
 
-        // Only these answers, with a code from the contract, mean that the bank itself refused the payment. Anything else
-        // (e.g. 401 because of a wrong key, 500, a proxy's error page) says nothing about the payment.
-        var code = (await ReadJson<ProblemResponse>(response, ct))?.Code;
-        var isFinal = response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
-            or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity;
-        return isFinal && code is { Length: > 0 and <= 64 }
-            ? new BankAnswer(null, null, code)
-            : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
+        return new BankAnswer(null, null, await ReadRefusal(response, ct));
     }
 
     /// <summary>Asks for the status by the key of the request, because the bank's payment ID may never have arrived.</summary>
@@ -91,6 +85,50 @@ public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, T
         var code = (await ReadJson<ProblemResponse>(response, ct))?.Code;
         return response.StatusCode == HttpStatusCode.NotFound && code == "unknown_payment"
             ? null
+            : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
+    }
+
+    /// <summary>Gives the whole amount back. The refund ID is the idempotency key, so sending the same refund again is safe.</summary>
+    /// <returns>Null when the money was given back, otherwise the code of the refusal.</returns>
+    /// <exception cref="HttpRequestException">No usable answer, so it is unknown whether the money was given back.</exception>
+    public async Task<string?> Refund(PaymentContext payment, RefundRequest refund, CancellationToken ct)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            globalTransactionId = refund.GlobalTransactionId,
+            amount = payment.Amount,
+            currency = payment.Currency,
+            reason = refund.Reason,
+        });
+
+        using var message = new HttpRequestMessage(HttpMethod.Post, RefundsPath) { Content = new ByteArrayContent(body) };
+        message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        message.Headers.Add("Idempotency-Key", refund.RefundId.ToString());
+        Sign(message, body);
+
+        using var response = await http.SendAsync(message, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            return await ReadRefusal(response, ct);
+        }
+
+        return (await ReadJson<RefundResponse>(response, ct))?.Status == "COMPLETED"
+            ? null
+            : throw new HttpRequestException("The bank answered without a completed refund.");
+    }
+
+    /// <summary>
+    /// Only these answers, with a code from the contract, mean that the bank itself refused the request. Anything else (e.g. 401
+    /// because of a wrong key, 500, a proxy's error page) says nothing about the payment.
+    /// </summary>
+    /// <returns>The code of the refusal.</returns>
+    private static async Task<string> ReadRefusal(HttpResponseMessage response, CancellationToken ct)
+    {
+        var code = (await ReadJson<ProblemResponse>(response, ct))?.Code;
+        var isFinal = response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
+            or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity;
+        return isFinal && code is { Length: > 0 and <= 64 }
+            ? code
             : throw new HttpRequestException($"The bank answered {(int)response.StatusCode} ({code}).", null, response.StatusCode);
     }
 
@@ -123,6 +161,8 @@ public sealed class BankClient(HttpClient http, IOptions<BankOptions> options, T
     }
 
     private sealed record PaymentResponse(string? PaymentId, string? PaymentUrl);
+
+    private sealed record RefundResponse(string? Status);
 
     private sealed record ProblemResponse(string? Code);
 }

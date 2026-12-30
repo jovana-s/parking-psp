@@ -13,4 +13,6 @@ public sealed class FakePspClient : IPspClient
     }
 
     public Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<PspRefund> RequestRefund(RefundRequest request, CancellationToken ct) => throw new NotSupportedException();
 }

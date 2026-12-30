@@ -7,4 +7,6 @@ public enum BankTransactionStatus
     Approved,
     /// <summary>Nothing was reserved.</summary>
     Declined,
+    /// <summary>It was approved, and later the whole amount was given back to the customer.</summary>
+    Refunded,
 }

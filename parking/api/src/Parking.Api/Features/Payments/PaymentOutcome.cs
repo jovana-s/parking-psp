@@ -37,8 +37,7 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
     public OutcomeResult Apply(ParkingOrder order, PspTransaction transaction, StatusChangeSource source, DateTime now)
     {
         // Special case 1: the parking is given only for exactly the price that this order has.
-        if (transaction.Amount != order.Amount || transaction.Currency != order.Currency
-            || (order.PspTransactionId is not null && transaction.TransactionId != order.PspTransactionId))
+        if (!transaction.IsAbout(order))
         {
             logger.LogCritical(
                 "Outcome of order {MerchantOrderId} refused: transaction {TransactionId} over {ReportedAmount} {ReportedCurrency}, expected {ExpectedTransactionId} over {Amount} {Currency}",
@@ -110,9 +109,9 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
         ParkingOrder order, OrderStatus outcome, string? globalTransactionId, StatusChangeSource source, string details, DateTime now)
     {
         order.MarkNotPaid(outcome, globalTransactionId);
-        Record(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, details, now);
+        db.RecordChange(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, details, now);
         order.Session.CancelUnpaid();
-        Record(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, "The order was not paid.", now);
+        db.RecordChange(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, "The order was not paid.", now);
     }
 
     private void LogChange(ParkingOrder order) =>
@@ -123,32 +122,17 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
     {
         var paidAt = transaction.AcquirerTimestamp!.Value.UtcDateTime;
         order.MarkPaid(transaction.GlobalTransactionId!, paidAt);
-        Record(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, null, now);
+        db.RecordChange(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, null, now);
 
         var started = order.Session.StartPaidParking(paidAt, order.DurationMinutes, now);
-        Record(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source,
+        db.RecordChange(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source,
             started ? null : "The confirmation came after the paid time had passed.", now);
 
         if (!started)
         {
-            order.RequestRefund(Guid.NewGuid().ToString("N"));
-            Record(order.SessionId, HistoryEntityType.Refund, order.Id, RefundStatus.None, order.RefundStatus, source, null, now);
+            order.RequestRefund(Guid.NewGuid().ToString("N"), now);
+            db.RecordChange(order.SessionId, HistoryEntityType.Refund, order.Id, RefundStatus.None, order.RefundStatus, source, null, now);
             logger.LogWarning("Order {MerchantOrderId} was paid too late to give the parking: a refund is needed", order.MerchantOrderId);
         }
     }
-
-    private void Record<TStatus>(
-        Guid sessionId, HistoryEntityType type, Guid entityId, TStatus from, TStatus to, StatusChangeSource source, string? details, DateTime now)
-        where TStatus : struct, Enum =>
-        db.StatusHistory.Add(new StatusHistoryEntry
-        {
-            SessionId = sessionId,
-            EntityType = type,
-            EntityId = entityId,
-            FromStatus = UpperSnakeEnumConverter<TStatus>.ToText(from),
-            ToStatus = UpperSnakeEnumConverter<TStatus>.ToText(to),
-            Source = source,
-            Details = details,
-            OccurredAt = now,
-        });
 }

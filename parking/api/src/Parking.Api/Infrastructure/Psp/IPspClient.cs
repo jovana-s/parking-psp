@@ -14,6 +14,10 @@ public sealed record PaymentRequest(
 /// <param name="PaymentUrl">The page where the driver chooses the payment method.</param>
 public sealed record PspPayment(string TransactionId, string PaymentUrl);
 
+/// <summary>What the parking system sends to the PSP to give the money of a paid order back.</summary>
+/// <param name="IdempotencyKey">The same in every attempt, so the money is never returned twice.</param>
+public sealed record RefundRequest(string MerchantOrderId, decimal Amount, string Currency, string IdempotencyKey);
+
 public interface IPspClient
 {
     Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct);
@@ -21,4 +25,8 @@ public interface IPspClient
     /// <summary>Asks how the payment of an order stands.</summary>
     /// <returns>Null when the PSP does not know the order, e.g. because the request to start the payment never arrived.</returns>
     Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct);
+
+    /// <summary>Asks for a refund. The same request sent again starts nothing new and tells how the refund stands.</summary>
+    /// <returns>FAILED also when the PSP refused the request itself for good.</returns>
+    Task<PspRefund> RequestRefund(RefundRequest request, CancellationToken ct);
 }

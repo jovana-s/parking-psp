@@ -13,6 +13,7 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<TransactionEvent> TransactionEvents => Set<TransactionEvent>();
     public DbSet<WebhookMessage> WebhookMessages => Set<WebhookMessage>();
+    public DbSet<Refund> Refunds => Set<Refund>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -112,6 +113,23 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
 
             e.HasOne<Transaction>().WithMany().HasForeignKey(x => x.TransactionId);
             e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId);
+        });
+
+        b.Entity<Refund>(e =>
+        {
+            e.ToTable("refunds");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Reason).HasMaxLength(50);
+            e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<RefundStatus>>().HasMaxLength(20);
+            e.Property(x => x.FailureReason).HasMaxLength(200);
+            e.HasIndex(x => x.IdempotencyKey).IsUnique();
+
+            // For the background job. Finished refunds have no value, so it reads only those that still wait.
+            e.HasIndex(x => x.NextAttemptAt);
+
+            e.HasOne<Transaction>().WithMany().HasForeignKey(x => x.TransactionId);
         });
 
         SeedData.Apply(b);

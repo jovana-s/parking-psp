@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Parking.Api.Common;
+using Parking.Api.Features.Refunds;
 using Parking.Api.Infrastructure.Persistence;
 using Parking.Api.Infrastructure.Psp;
 using Parking.Domain;
@@ -15,7 +16,8 @@ public sealed record PspWebhook(string? EventId, string? EventType, PspTransacti
 /// more than once: it is remembered in inbox_events and processed only the first time.
 /// </summary>
 public sealed class ReceiveWebhookHandler(
-    ParkingDbContext db, PspSignatureVerifier signature, PaymentOutcome outcome, TimeProvider clock, ILogger<ReceiveWebhookHandler> logger)
+    ParkingDbContext db, PspSignatureVerifier signature, PaymentOutcome payments, RefundOutcome refunds, TimeProvider clock,
+    ILogger<ReceiveWebhookHandler> logger)
 {
     /// <summary>Webhooks are small. A larger body is not read into memory.</summary>
     private const int MaxBodyBytes = 16 * 1024;
@@ -32,9 +34,10 @@ public sealed class ReceiveWebhookHandler(
 
         if (Parse(body) is not
             {
-                EventId.Length: > 0 and <= 100, EventType: "transaction.status_changed",
+                EventId.Length: > 0 and <= 100, EventType: "transaction.status_changed" or "refund.failed",
                 Transaction: { TransactionId.Length: > 0 and <= 64, MerchantOrderId.Length: > 0 and <= 64 } transaction,
-            } webhook || !PaymentOutcome.IsFinal(transaction))
+            } webhook
+            || !(RefundOutcome.IsAboutRefund(webhook.EventType, transaction) || PaymentOutcome.IsFinal(transaction)))
         {
             return new Error(ErrorType.Validation, "invalid_request", "The webhook does not have the agreed content.").ToHttpResult();
         }
@@ -62,7 +65,9 @@ public sealed class ReceiveWebhookHandler(
 
         await db.Entry(order).Reference(o => o.Session).LoadAsync(ct);
         var now = clock.GetUtcNow().UtcDateTime;
-        var result = outcome.Apply(order, transaction, StatusChangeSource.PspWebhook, now);
+        var result = RefundOutcome.IsAboutRefund(webhook.EventType, transaction)
+            ? refunds.Apply(order, transaction, StatusChangeSource.PspWebhook, now)
+            : payments.Apply(order, transaction, StatusChangeSource.PspWebhook, now);
 
         // Saved together with the changes. A message that contradicts the order changes nothing and stays without processed_at,
         // so it can be found and examined. The PSP still gets 200, because the same message would never be accepted later.

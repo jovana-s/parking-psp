@@ -99,7 +99,7 @@ function Orders({ orders }) {
         <li key={index}>
           <span>{t(`sessions.orderType.${o.type}`)}, {t('newSession.minutes', { minutes: o.minutes })}</span>
           <span>{money(o.amount, o.currency)}</span>
-          <span className="muted">{t(`sessions.orderStatus.${o.status}`)}</span>
+          <span className="muted">{t(o.refundStatus === 'None' ? `sessions.orderStatus.${o.status}` : `sessions.refundStatus.${o.refundStatus}`)}</span>
         </li>
       ))}
     </ul>

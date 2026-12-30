@@ -18,7 +18,8 @@ export default function PaymentResultPage() {
   const [error, setError] = useState(null)
   const [gaveUp, setGaveUp] = useState(false)
 
-  // The driver can arrive before the PSP's message about the outcome, so the page asks until the outcome is known.
+  // The driver can arrive before the PSP's message about the outcome, so the page asks until the outcome is
+  // known. In the same way it waits for the money to be returned.
   useEffect(() => {
     let timer
     let current = true
@@ -29,7 +30,7 @@ export default function PaymentResultPage() {
         const result = await api(`/payments/${encodeURIComponent(orderId)}`)
         if (!current) return
         setPayment(result)
-        if (result.status !== 'PendingPayment') return
+        if (result.status !== 'PendingPayment' && result.refundStatus !== 'Requested') return
         checks += 1
         if (checks < MAX_CHECKS) timer = setTimeout(check, CHECK_EVERY_MS)
         else setGaveUp(true)
@@ -73,9 +74,9 @@ function viewOf(payment, gaveUp) {
   switch (payment.status) {
     case 'Paid':
       // Paid, but the confirmation came after the paid time: the parking was not given and the money is returned.
-      return payment.sessionStatus === 'Cancelled'
-        ? { text: 'refund', className: 'error' }
-        : { text: 'paid', className: 'success' }
+      return payment.refundStatus === 'None'
+        ? { text: 'paid', className: 'success' }
+        : { text: `refund${payment.refundStatus}`, className: payment.refundStatus === 'Completed' ? 'success' : 'error' }
     case 'Failed':
       return { text: 'failed', className: 'error' }
     case 'Expired':

@@ -79,6 +79,35 @@ public sealed class PspClientTests
     }
 
     [Fact]
+    public async Task A_refund_request_is_signed_and_repeats_its_key()
+    {
+        var psp = new RecordingPsp(HttpStatusCode.Accepted, """{"refundId":"r-1","status":"PENDING","failureReason":null}""");
+
+        var refund = await Client(psp).RequestRefund(new RefundRequest("order-1", 110.00m, "RSD", "key-1"), CancellationToken.None);
+
+        const string body = """{"merchantOrderId":"order-1","amount":110.00,"currency":"RSD","reason":"SERVICE_NOT_PROVIDED"}""";
+        Assert.Equal(("http://psp.test/api/v1/refunds", body, "key-1"), (psp.Request!.RequestUri!.ToString(), psp.Body, Header(psp.Request, "Idempotency-Key")));
+        Assert.Equal(
+            RequestSigner.Sign(Convert.FromBase64String(Secret),
+                RequestSigner.CanonicalString("POST", "/api/v1/refunds", "1797600600", Encoding.UTF8.GetBytes(body))),
+            Header(psp.Request, RequestSigner.SignatureHeader));
+        Assert.Equal(new PspRefund("PENDING"), refund);
+    }
+
+    [Fact]
+    public async Task Only_a_refusal_from_the_contract_ends_a_refund()
+    {
+        var request = new RefundRequest("order-1", 110.00m, "RSD", "key-1");
+        var refused = new RecordingPsp(HttpStatusCode.UnprocessableEntity, """{"status":422,"code":"not_refundable"}""");
+        var wrongKey = new RecordingPsp(HttpStatusCode.Unauthorized, """{"status":401,"code":"invalid_signature"}""");
+        var inProgress = new RecordingPsp(HttpStatusCode.Conflict, """{"status":409,"code":"refund_in_progress"}""");
+
+        Assert.Equal("FAILED", (await Client(refused).RequestRefund(request, CancellationToken.None)).Status);
+        await Assert.ThrowsAsync<PspException>(() => Client(wrongKey).RequestRefund(request, CancellationToken.None));
+        await Assert.ThrowsAsync<PspException>(() => Client(inProgress).RequestRefund(request, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Only_the_agreed_answer_means_that_the_PSP_does_not_know_the_order()
     {
         var unknown = new RecordingPsp(HttpStatusCode.NotFound, """{"status":404,"code":"unknown_transaction"}""");

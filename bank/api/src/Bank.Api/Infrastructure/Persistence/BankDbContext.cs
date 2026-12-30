@@ -14,6 +14,7 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
     public DbSet<PaymentRequest> PaymentRequests => Set<PaymentRequest>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<Hold> Holds => Set<Hold>();
+    public DbSet<Refund> Refunds => Set<Refund>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -121,6 +122,17 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.Property(x => x.Status).HasConversion<UpperSnakeEnumConverter<HoldStatus>>().HasMaxLength(20);
             e.HasOne<BankTransaction>().WithOne().HasForeignKey<Hold>(x => x.BankTransactionId);
             e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+        });
+
+        b.Entity<Refund>(e =>
+        {
+            e.ToTable("refunds");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Reason).HasMaxLength(50);
+            e.HasIndex(x => x.IdempotencyKey).IsUnique();
+            // At most one refund per payment (also a unique index), so the money can never be given back twice.
+            e.HasOne<BankTransaction>().WithOne().HasForeignKey<Refund>(x => x.BankTransactionId);
         });
 
         // Deletes are restricted everywhere: payment data is never removed by a cascade.

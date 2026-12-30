@@ -6,6 +6,7 @@ using Bank.Api.Features.Accounts;
 using Bank.Api.Features.Callbacks;
 using Bank.Api.Features.Cards;
 using Bank.Api.Features.Payments;
+using Bank.Api.Features.Refunds;
 using Bank.Api.Features.Registration;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
@@ -44,6 +45,7 @@ builder.Services.AddScoped<OpenPaymentHandler>();
 builder.Services.AddScoped<GetPaymentStatusHandler>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<PayByCardHandler>();
+builder.Services.AddScoped<RefundPaymentHandler>();
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
 builder.Services.AddRazorPages();
@@ -91,6 +93,7 @@ app.MapGet("/health", async (BankDbContext db, CancellationToken ct) =>
 }).AllowAnonymous();
 
 app.MapPaymentEndpoints();
+app.MapRefundEndpoints();
 app.MapRazorPages();
 
 app.Run();

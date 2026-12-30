@@ -55,6 +55,6 @@ Exactly the reserved amount is released, in the currency of the account. If the 
 ## Protection and failures
 
 - **No double refund.** The bank accepts one refund per transaction (unique `bank_transaction_id`), and a repeated request with the same `Idempotency-Key` returns the refund that was already made.
-- **The bank or the PSP is unavailable.** The state does not change. The request is repeated with the same `Idempotency-Key` and a growing delay.
-- **The webhook is lost.** Parking checks the refund status with the PSP, as described in [status checks](status-check-sequence.md).
+- **The bank or the PSP is unavailable.** The state does not change. The request is repeated with the same `Idempotency-Key`: Parking repeats it every minute, and the PSP with a growing delay.
+- **The webhook is lost.** Parking repeats its refund request every minute until the refund ends. The PSP recognizes the `Idempotency-Key`, starts nothing new and answers with the current status.
 - **The refund is rejected.** The bank saves only accepted refunds and records a rejection in the audit log, so a rejection does not block a later attempt. Parking keeps `FAILED` and can start a new attempt with a new `Idempotency-Key`. The order stays `PAID`, so it is visible that the money has not been returned.

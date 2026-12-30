@@ -21,6 +21,7 @@ public sealed record OrderResponse(
     string Currency,
     int Minutes,
     OrderStatus Status,
+    RefundStatus RefundStatus,
     DateTime CreatedAt,
     DateTime? PaidAt);
 
@@ -41,7 +42,7 @@ public sealed class GetSessionsHandler(ParkingDbContext db, TimeProvider clock)
                 ZoneName = s.Zone.Name,
                 Orders = s.Orders
                     .OrderBy(o => o.CreatedAt)
-                    .Select(o => new OrderResponse(o.OrderType, o.Amount, o.Currency, o.DurationMinutes, o.Status, o.CreatedAt, o.PaidAt))
+                    .Select(o => new OrderResponse(o.OrderType, o.Amount, o.Currency, o.DurationMinutes, o.Status, o.RefundStatus, o.CreatedAt, o.PaidAt))
                     .ToList(),
             })
             .ToListAsync(ct);

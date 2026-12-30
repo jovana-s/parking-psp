@@ -13,6 +13,7 @@ public sealed record PaymentResponse(
     string Plate,
     string ZoneCode,
     string ZoneName,
+    RefundStatus RefundStatus,
     SessionStatus SessionStatus,
     DateTime? EndsAt);
 
@@ -45,6 +46,6 @@ public sealed class GetPaymentHandler(ParkingDbContext db, TimeProvider clock)
         var order = payment.Order;
         return new PaymentResponse(
             order.Status, order.Amount, order.Currency, order.DurationMinutes, payment.Plate, payment.ZoneCode, payment.ZoneName,
-            payment.Session.EffectiveStatus(clock.GetUtcNow().UtcDateTime), payment.Session.EndsAt);
+            order.RefundStatus, payment.Session.EffectiveStatus(clock.GetUtcNow().UtcDateTime), payment.Session.EndsAt);
     }
 }

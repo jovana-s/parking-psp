@@ -49,7 +49,7 @@ Each service has its own MySQL database. The services communicate only through A
 | `accounts` | Accounts of the customers and the merchant |
 | `cards` | Cards (encrypted PAN, plus a hash for lookup) |
 | `payment_requests` | Payment request with a random `payment_id`, deadline and a single attempt |
-| `bank_transactions` | Transactions with `global_transaction_id`, approved and declined |
+| `bank_transactions` | Transactions with `global_transaction_id`, approved, declined and refunded |
 | `holds` | Reserved funds of approved transactions |
 | `qr_payments` | QR payments (IPS content, amount in RSD, payer) |
 | `exchange_rates` | Exchange rate cache (QR payments in RSD, accounts in another currency) |

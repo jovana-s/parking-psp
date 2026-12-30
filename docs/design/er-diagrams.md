@@ -250,13 +250,15 @@ erDiagram
     refunds {
         uuid id PK
         uuid transaction_id FK
+        uuid idempotency_key UK "set by the merchant"
         decimal amount
+        string currency
         string reason
-        string status "REQUESTED, PENDING, COMPLETED, FAILED"
-        string idempotency_key UK
-        string bank_refund_id
+        string status "PENDING, COMPLETED, FAILED"
+        string failure_reason
         datetime requested_at
         datetime completed_at
+        datetime next_attempt_at "null once finished"
     }
     idempotency_keys {
         uuid id PK
@@ -429,9 +431,10 @@ erDiagram
         uuid id PK
         uuid bank_transaction_id FK, UK "only accepted refunds are saved"
         decimal amount
-        string status
-        string idempotency_key UK
-        datetime created_at
+        string currency
+        string reason
+        uuid idempotency_key UK
+        datetime completed_at
     }
     audit_log {
         bigint id PK
@@ -471,6 +474,7 @@ erDiagram
 | `bank_transactions.payment_request_id` UK, `holds.bank_transaction_id` UK | Double charge for the same request |
 | `payment_requests.attempts` at most 1, status transition through a conditional `UPDATE ... WHERE status = 'CREATED'` | More than one attempt per payment URL |
 | `accounts`: `UPDATE ... SET reserved = reserved + :amount WHERE balance - reserved >= :amount` | Overdraft by concurrent payments from the same account (case 8). The merchant's account row is not updated, so payments to the same merchant do not wait for each other |
+| `psp.refunds.idempotency_key` UK | Two refunds from one repeated request |
 | `bank.refunds.bank_transaction_id` UK, `idempotency_key` UK | Returning the money twice for the same transaction |
 | `session_extensions.pending_session_key` UK (generated column) | Two parallel extensions of the same session (case 6) |
 | `parking_sessions.version` | Concurrent modification of the same session |

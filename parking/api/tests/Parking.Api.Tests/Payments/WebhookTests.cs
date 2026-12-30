@@ -44,7 +44,7 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
             host.UseSetting("Psp:KeyId", "test-key");
             host.UseSetting("Psp:Secret", RequestSecret);
             host.UseSetting("Psp:WebhookSecret", WebhookSecret);
-            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock).RemoveStatusWorker());
+            host.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock).RemoveWorkers());
         });
         _client = _factory.CreateClient();
         await CreatePendingOrder();
@@ -91,6 +91,25 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
         var order = await LoadOrder();
         Assert.Equal((OrderStatus.Paid, RefundStatus.Requested, SessionStatus.Cancelled), (order.Status, order.RefundStatus, order.Session.Status));
         Assert.NotNull(order.RefundIdempotencyKey);
+    }
+
+    [Theory]
+    [InlineData("REFUNDED", "transaction.status_changed", RefundStatus.Completed)]
+    [InlineData("SUCCESS", "refund.failed", RefundStatus.Failed)]
+    public async Task The_outcome_of_a_refund_is_saved_once_and_the_order_stays_paid(string pspStatus, string eventType, RefundStatus expected)
+    {
+        await Send(Body(pspStatus, eventType: eventType)); // nobody asked for a refund, so it changes nothing
+        Assert.Equal((OrderStatus.PendingPayment, RefundStatus.None), StatusesOf(await LoadOrder()));
+        _clock.Advance(TimeSpan.FromMinutes(60));
+        await Send(Body("SUCCESS"));
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Send(Body(pspStatus, eventType: eventType))));
+        await Send(Body("SUCCESS")); // a late message about the payment
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var order = await LoadOrder();
+        Assert.Equal((OrderStatus.Paid, expected), StatusesOf(order));
+        Assert.Equal(["REFUND NONE>REQUESTED", $"REFUND REQUESTED>{expected.ToString().ToUpperInvariant()}"], History(order).Where(h => h.StartsWith("REFUND")));
     }
 
     [Theory]
@@ -175,11 +194,11 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
     }
 
     private string Body(string status, Guid? eventId = null, decimal amount = 120.00m, string currency = "RSD",
-        string? transactionId = null, string? orderId = null) =>
+        string? transactionId = null, string? orderId = null, string eventType = "transaction.status_changed") =>
         JsonSerializer.Serialize(new
         {
             eventId = eventId ?? Guid.NewGuid(),
-            eventType = "transaction.status_changed",
+            eventType,
             occurredAt = Now,
             transaction = new
             {
@@ -192,7 +211,7 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
                 globalTransactionId = _globalId,
                 acquirerTimestamp = PaidAt,
                 expiresAt = Now.AddMinutes(10),
-                refund = (object?)null,
+                refund = eventType == "refund.failed" ? new { status = "FAILED", failureReason = "refused" } : null,
             },
         });
 
@@ -208,6 +227,8 @@ public sealed class WebhookTests(DatabaseFixture database) : IAsyncLifetime
             Convert.FromBase64String(secret), RequestSigner.CanonicalString("POST", Path, timestamp, Encoding.UTF8.GetBytes(body))));
         return request;
     }
+
+    private static (OrderStatus, RefundStatus) StatusesOf(ParkingOrder order) => (order.Status, order.RefundStatus);
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 

@@ -192,5 +192,7 @@ public sealed class StatusCheckTests(DatabaseFixture database) : IAsyncLifetime
         public Task<PspPayment> InitiatePayment(PaymentRequest request, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<PspTransaction?> GetTransaction(string merchantOrderId, CancellationToken ct) => Task.FromResult(answer());
+
+        public Task<PspRefund> RequestRefund(RefundRequest request, CancellationToken ct) => throw new NotSupportedException();
     }
 }

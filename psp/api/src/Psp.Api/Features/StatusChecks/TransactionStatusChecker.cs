@@ -2,9 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Psp.Api.Features.Payments;
 using Psp.Api.Features.Webhooks;
 using Psp.Api.Infrastructure.Persistence;
-using Psp.Api.Infrastructure.Security;
 using Psp.Domain;
-using Psp.Plugins.Abstractions;
 
 namespace Psp.Api.Features.StatusChecks;
 
@@ -15,8 +13,7 @@ namespace Psp.Api.Features.StatusChecks;
 /// </summary>
 public sealed class TransactionStatusChecker(
     PspDbContext db,
-    IEnumerable<IPaymentMethodPlugin> plugins,
-    SecretProtector protector,
+    PaymentPlugins plugins,
     PaymentOutcomeRecorder outcomes,
     WebhookOutbox webhooks,
     TimeProvider clock,
@@ -49,16 +46,8 @@ public sealed class TransactionStatusChecker(
 
     private async Task AskPaymentService(Transaction transaction, CancellationToken ct)
     {
-        // Also when the merchant has switched the method off in the meantime: a payment that was started must be finished.
-        var method = await db.ClientPaymentMethods.AsNoTracking()
-            .Where(m => m.ClientId == transaction.ClientId && m.PaymentMethodId == transaction.PaymentMethodId)
-            .Select(m => new { m.PaymentMethodId, m.PaymentMethod.Code, m.ConfigEncrypted })
-            .SingleAsync(ct);
-        var settings = protector.Unprotect(
-            method.ConfigEncrypted, SecretPurposes.PaymentMethodConfig(transaction.ClientId, method.PaymentMethodId));
-
-        var status = await plugins.Single(p => p.Code == method.Code).GetStatus(
-            new PaymentContext(transaction.Id, transaction.Amount, transaction.Currency, transaction.ExpiresAt, settings), ct);
+        var (plugin, context) = await plugins.Find(transaction, ct);
+        var status = await plugin.GetStatus(context, ct);
 
         if (status.Outcome is { } outcome)
         {

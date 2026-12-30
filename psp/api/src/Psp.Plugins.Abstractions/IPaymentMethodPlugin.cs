@@ -23,4 +23,10 @@ public interface IPaymentMethodPlugin
     /// payment ended, and the core asks again later.
     /// </summary>
     Task<PaymentStatusResult> GetStatus(PaymentContext context, CancellationToken ct);
+
+    /// <summary>
+    /// Gives the money of a successful payment back. Throws when there is no usable answer: then the core sends the same refund
+    /// again later, and it must never return the money twice.
+    /// </summary>
+    Task<RefundResult> Refund(PaymentContext context, RefundRequest refund, CancellationToken ct);
 }

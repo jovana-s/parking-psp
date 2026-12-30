@@ -114,6 +114,11 @@ export default {
       Failed: 'neuspešno',
       Expired: 'isteklo',
     },
+    refundStatus: {
+      Requested: 'novac se vraća',
+      Completed: 'novac vraćen',
+      Failed: 'novac nije vraćen',
+    },
   },
   payment: {
     title: 'Plaćanje',
@@ -139,9 +144,17 @@ export default {
       title: 'Potvrda još nije stigla',
       text: 'Ne plaćajte ponovo. Kada potvrda stigne, parking će se pojaviti u vašim sesijama.',
     },
-    refund: {
+    refundRequested: {
       title: 'Parking nije pokrenut',
-      text: 'Plaćanje je potvrđeno tek kada je plaćeno vreme već prošlo. Novac će vam biti vraćen.',
+      text: 'Plaćanje je potvrđeno tek kada je plaćeno vreme već prošlo. Vraćamo vam novac.',
+    },
+    refundCompleted: {
+      title: 'Novac je vraćen',
+      text: 'Plaćanje je potvrđeno tek kada je plaćeno vreme već prošlo, pa parking nije pokrenut. Ceo iznos je vraćen na račun sa kog ste platili.',
+    },
+    refundFailed: {
+      title: 'Novac još nije vraćen',
+      text: 'Parking nije pokrenut, a vraćanje novca nije uspelo. Obratite se podršci.',
     },
   },
   notFound: {

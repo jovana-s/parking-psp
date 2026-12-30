@@ -17,4 +17,6 @@ public sealed class CardPaymentPlugin(BankPayments bank) : IPaymentMethodPlugin
     public Task<PaymentStart> Start(PaymentContext context, CancellationToken ct) => bank.Open(context, "CARD", ct);
 
     public Task<PaymentStatusResult> GetStatus(PaymentContext context, CancellationToken ct) => bank.GetStatus(context, ct);
+
+    public Task<RefundResult> Refund(PaymentContext context, RefundRequest refund, CancellationToken ct) => bank.Refund(context, refund, ct);
 }
