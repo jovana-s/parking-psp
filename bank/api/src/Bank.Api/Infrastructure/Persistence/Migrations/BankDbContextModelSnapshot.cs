@@ -58,6 +58,10 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .HasColumnName("currency")
                         .IsFixedLength();
 
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("customer_id");
+
                     b.Property<decimal>("Reserved")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)")
@@ -66,6 +70,9 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId")
                         .IsUnique();
 
                     b.ToTable("accounts", null, t =>
@@ -208,6 +215,51 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("cards", (string)null);
+                });
+
+            modelBuilder.Entity("Bank.Domain.Customer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int")
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("full_name");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("locked_until");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Username")
+                        .IsUnique();
+
+                    b.ToTable("customers", (string)null);
                 });
 
             modelBuilder.Entity("Bank.Domain.ExchangeRate", b =>
@@ -611,6 +663,14 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("refunds", (string)null);
+                });
+
+            modelBuilder.Entity("Bank.Domain.Account", b =>
+                {
+                    b.HasOne("Bank.Domain.Customer", null)
+                        .WithOne()
+                        .HasForeignKey("Bank.Domain.Account", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Bank.Domain.BankTransaction", b =>

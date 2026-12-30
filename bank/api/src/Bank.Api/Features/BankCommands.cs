@@ -3,6 +3,7 @@ using System.Text.Json;
 using Bank.Api.Common;
 using Bank.Api.Features.Accounts;
 using Bank.Api.Features.Cards;
+using Bank.Api.Features.Customers;
 using Bank.Api.Features.Registration;
 
 namespace Bank.Api.Features;
@@ -15,6 +16,7 @@ namespace Bank.Api.Features;
 /// dotnet run --project src/Bank.Api -- register-merchant --merchant-id BANK-MERCH-001 --name "Online parking" --psp-id PSP-001 --currency RSD [--json]
 /// dotnet run --project src/Bank.Api -- open-account --currency RSD --balance 10000 [--json]
 /// dotnet run --project src/Bank.Api -- issue-card --account-number ... --holder-name "Ana Anic" --brand VISA --expiry 12/29 [--json]
+/// dotnet run --project src/Bank.Api -- register-customer --username ana --full-name "Ana Anic" --password ... --account-number ... [--json]
 /// dotnet run --project src/Bank.Api -- issue-cards --count 50 --balance 10000 --currency RSD --holder-name "Load Test Driver" --brand VISA --expiry 12/29 --json
 /// </code>
 /// Secrets, card numbers and CVVs are printed once and never again.
@@ -26,6 +28,7 @@ public static class BankCommands
     private const string RegisterMerchant = "register-merchant";
     private const string OpenAccount = "open-account";
     private const string IssueCard = "issue-card";
+    private const string RegisterCustomer = "register-customer";
     private const string IssueCards = "issue-cards";
 
     private static readonly Dictionary<string, string[]> RequiredOptions = new()
@@ -35,6 +38,7 @@ public static class BankCommands
         [RegisterMerchant] = ["merchant-id", "name", "psp-id", "currency"],
         [OpenAccount] = ["currency", "balance"],
         [IssueCard] = ["account-number", "holder-name", "brand", "expiry"],
+        [RegisterCustomer] = ["username", "full-name", "password", "account-number"],
         [IssueCards] = ["count", "currency", "balance", "holder-name", "brand", "expiry"],
     };
 
@@ -101,6 +105,18 @@ public static class BankCommands
                     [
                         ("account number", opened.AccountNumber),
                         ("balance", string.Create(CultureInfo.InvariantCulture, $"{opened.Balance:0.00} {opened.Currency}")),
+                    ]);
+            }
+
+            case RegisterCustomer:
+            {
+                var command = new RegisterCustomerCommand(
+                    options["username"], options["full-name"], options["password"], options["account-number"]);
+                var result = await scope.ServiceProvider.GetRequiredService<RegisterCustomerHandler>().Handle(command, ct);
+                return Print(result, json, registered =>
+                    [
+                        ("username", registered.Username),
+                        ("account number", registered.AccountNumber),
                     ]);
             }
 

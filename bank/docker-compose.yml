@@ -36,6 +36,7 @@ services:
       SecretEncryption__Keys__v1: "${BANK_ENCRYPTION_KEY_V1:?Set BANK_ENCRYPTION_KEY_V1 in .env}"
       CardSecurity__PanHashKey: "${BANK_PAN_HASH_KEY:?Set BANK_PAN_HASH_KEY in .env}"
       CardSecurity__CvvKey: "${BANK_CVV_KEY:?Set BANK_CVV_KEY in .env}"
+      Jwt__Secret: "${BANK_JWT_SECRET:?Set BANK_JWT_SECRET in .env}"
     depends_on:
       bank-db:
         condition: service_healthy

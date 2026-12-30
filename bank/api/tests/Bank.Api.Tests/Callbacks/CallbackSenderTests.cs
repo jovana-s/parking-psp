@@ -100,7 +100,7 @@ public sealed class CallbackSenderTests(DatabaseFixture database)
 
         var merchantRef = await db.Merchants.Where(m => m.MerchantId == _merchantId).Select(m => m.Id).SingleAsync();
         var payment = PaymentRequest.Create(Guid.NewGuid().ToString("N"), merchantRef, "000001", Now, 110.00m, "RSD", PayMethod.Card, Now.AddMinutes(10), Now);
-        var outcome = BankTransaction.Create(payment, null, declineReason, Now);
+        var outcome = BankTransaction.Create(payment, null, null, declineReason, Now);
         payment.Finish(approved: false, Now);
         db.AddRange(payment, outcome);
         await db.SaveChangesAsync();

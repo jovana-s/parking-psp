@@ -182,7 +182,7 @@ public sealed class RefundPaymentTests(DatabaseFixture database) : IAsyncLifetim
             110m, "RSD", PayMethod.Card, now.AddMinutes(10), now);
         db.PaymentRequests.Add(payment);
         await db.SaveChangesAsync();
-        await new PayByCardHandler(db, _cardSecurity, new CallbackQueue(), _clock, NullLogger<PayByCardHandler>.Instance)
+        await new PayByCardHandler(db, _cardSecurity, new PaymentCompletion(db), new CallbackQueue(), _clock, NullLogger<PayByCardHandler>.Instance)
             .Handle(payment.PaymentId, card ?? _card, CancellationToken.None);
         return await db.BankTransactions.Where(t => t.PaymentRequestId == payment.Id).Select(t => t.GlobalTransactionId).SingleAsync();
     }

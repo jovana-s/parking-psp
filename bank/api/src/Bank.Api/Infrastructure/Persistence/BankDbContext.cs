@@ -8,6 +8,7 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
 {
     public DbSet<PspClient> PspClients => Set<PspClient>();
     public DbSet<PspClientKey> PspClientKeys => Set<PspClientKey>();
+    public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Merchant> Merchants => Set<Merchant>();
     public DbSet<Card> Cards => Set<Card>();
@@ -49,6 +50,15 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasOne(x => x.PspClient).WithMany(c => c.Keys).HasForeignKey(x => x.PspClientId);
         });
 
+        b.Entity<Customer>(e =>
+        {
+            e.ToTable("customers");
+            e.Property(x => x.Username).HasMaxLength(50);
+            e.Property(x => x.PasswordHash).HasMaxLength(100);
+            e.Property(x => x.FullName).HasMaxLength(100);
+            e.HasIndex(x => x.Username).IsUnique();
+        });
+
         b.Entity<Account>(e =>
         {
             // The last line of defense: whatever the code does, an account can never go below zero.
@@ -59,6 +69,8 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.Property(x => x.Balance).HasPrecision(18, 2);
             e.Property(x => x.Reserved).HasPrecision(18, 2);
             e.HasIndex(x => x.AccountNumber).IsUnique();
+            // One account per customer (also a unique index), so it is always clear which one the app pays from.
+            e.HasOne<Customer>().WithOne().HasForeignKey<Account>(x => x.CustomerId);
         });
 
         b.Entity<Merchant>(e =>

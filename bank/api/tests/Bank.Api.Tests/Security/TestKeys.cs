@@ -29,6 +29,7 @@ public static class TestKeys
         host.UseSetting($"SecretEncryption:Keys:{CurrentKeyId}", MasterKey);
         host.UseSetting("CardSecurity:PanHashKey", PanHashKey);
         host.UseSetting("CardSecurity:CvvKey", CvvKey);
+        host.UseSetting("Jwt:Secret", "a-made-up-signing-key-for-tests-only");
     }
 
     public static SecretProtector Protector(string currentKeyId = CurrentKeyId, params (string Id, string Key)[] keys) =>

@@ -66,7 +66,7 @@ public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, I
         }
 
         var hold = await db.Holds.SingleAsync(h => h.BankTransactionId == transaction.Id, ct);
-        var refund = transaction.Refund(hold, key, command.Reason, ToMilliseconds(clock.GetUtcNow().UtcDateTime));
+        var refund = transaction.Refund(hold, key, command.Reason, clock.GetUtcNow().UtcDateTime.ToMilliseconds());
         db.Refunds.Add(refund);
 
         try
@@ -107,7 +107,4 @@ public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, I
     }
 
     private static RefundResponse ToResponse(Refund refund) => new(refund.Id, "COMPLETED", refund.CompletedAt);
-
-    // The contract with the PSP uses milliseconds. Without this a repeated request would get a slightly different time from the database.
-    private static DateTime ToMilliseconds(DateTime utc) => new(utc.Ticks - utc.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
 }

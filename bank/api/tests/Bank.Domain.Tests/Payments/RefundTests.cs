@@ -30,7 +30,7 @@ public class RefundTests
 
     private static BankTransaction NewTransaction(DeclineReason? declineReason) => BankTransaction.Create(
         PaymentRequest.Create("payment", Guid.NewGuid(), "000001", Now, 110m, "RSD", PayMethod.Card, Now.AddMinutes(10), Now),
-        new Card { Id = Guid.NewGuid(), AccountId = Guid.NewGuid() }, declineReason, Now);
+        payerAccountId: Guid.NewGuid(), cardId: Guid.NewGuid(), declineReason, Now);
 
     private static Hold NewHold(BankTransaction transaction) =>
         new() { Id = Guid.NewGuid(), BankTransactionId = transaction.Id, Amount = transaction.Amount, Status = HoldStatus.Active };

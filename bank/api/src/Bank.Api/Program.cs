@@ -5,7 +5,9 @@ using Bank.Api.Features;
 using Bank.Api.Features.Accounts;
 using Bank.Api.Features.Callbacks;
 using Bank.Api.Features.Cards;
+using Bank.Api.Features.Customers;
 using Bank.Api.Features.ExchangeRates;
+using Bank.Api.Features.Mobile;
 using Bank.Api.Features.Payments;
 using Bank.Api.Features.Refunds;
 using Bank.Api.Features.Registration;
@@ -36,6 +38,7 @@ builder.Services
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddCardSecurity(builder.Configuration);
 builder.Services.AddPspSignatureAuthentication();
+builder.Services.AddCustomerAuthentication(builder.Configuration);
 builder.Services.AddPspCallbacks(builder.Configuration);
 builder.Services.AddExchangeRateClient(builder.Configuration);
 
@@ -44,11 +47,16 @@ builder.Services.AddScoped<IssuePspKeyHandler>();
 builder.Services.AddScoped<RegisterMerchantHandler>();
 builder.Services.AddScoped<OpenAccountHandler>();
 builder.Services.AddScoped<IssueCardHandler>();
+builder.Services.AddScoped<RegisterCustomerHandler>();
 builder.Services.AddScoped<CurrentExchangeRate>();
 builder.Services.AddScoped<OpenPaymentHandler>();
 builder.Services.AddScoped<GetPaymentStatusHandler>();
 builder.Services.AddScoped<GetPaymentPageHandler>();
 builder.Services.AddScoped<PayByCardHandler>();
+builder.Services.AddScoped<PaymentCompletion>();
+builder.Services.AddScoped<LoginHandler>();
+builder.Services.AddScoped<ScanQrCodeHandler>();
+builder.Services.AddScoped<PayByQrCodeHandler>();
 builder.Services.AddScoped<RefundPaymentHandler>();
 
 // The payment page for customers (Razor Pages), with texts from translation files (Resources/PageText.*.resx).
@@ -98,6 +106,7 @@ app.MapGet("/health", async (BankDbContext db, CancellationToken ct) =>
 
 app.MapPaymentEndpoints();
 app.MapRefundEndpoints();
+app.MapMobileEndpoints();
 app.MapRazorPages();
 
 app.Run();

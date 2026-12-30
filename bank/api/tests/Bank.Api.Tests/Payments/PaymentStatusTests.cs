@@ -182,7 +182,7 @@ public sealed class PaymentStatusTests(DatabaseFixture database) : IAsyncLifetim
     private async Task Pay(CardDetails card, TimeProvider? clock = null)
     {
         await using var db = database.CreateContext();
-        await new PayByCardHandler(db, _cardSecurity, new CallbackQueue(), clock ?? _clock, NullLogger<PayByCardHandler>.Instance)
+        await new PayByCardHandler(db, _cardSecurity, new PaymentCompletion(db), new CallbackQueue(), clock ?? _clock, NullLogger<PayByCardHandler>.Instance)
             .Handle(_paymentId, card, CancellationToken.None);
     }
 

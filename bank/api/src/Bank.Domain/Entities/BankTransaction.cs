@@ -18,7 +18,7 @@ public sealed class BankTransaction
     /// <summary>Null when the card is unknown.</summary>
     public Guid? PayerAccountId { get; private set; }
 
-    /// <summary>Null when the card is unknown.</summary>
+    /// <summary>Null for a QR code, or when the card is unknown.</summary>
     public Guid? CardId { get; private set; }
 
     public decimal Amount { get; private set; }
@@ -33,12 +33,15 @@ public sealed class BankTransaction
     /// <summary>When the bank decided. For an approved payment this is when the parking starts.</summary>
     public DateTime AcquirerTimestamp { get; private set; }
 
+    /// <param name="payerAccountId">Null only for a declined payment with an unknown card.</param>
+    /// <param name="cardId">Null for a QR code, or when the card is unknown.</param>
     /// <param name="declineReason">Null when the payment is approved.</param>
-    public static BankTransaction Create(PaymentRequest payment, Card? card, DeclineReason? declineReason, DateTime now)
+    public static BankTransaction Create(
+        PaymentRequest payment, Guid? payerAccountId, Guid? cardId, DeclineReason? declineReason, DateTime now)
     {
-        if (declineReason is null && card is null)
+        if (declineReason is null && payerAccountId is null)
         {
-            throw new ArgumentException("A payment cannot be approved without a card.", nameof(card));
+            throw new ArgumentException("A payment cannot be approved without an account to charge.", nameof(payerAccountId));
         }
 
         return new BankTransaction
@@ -46,8 +49,8 @@ public sealed class BankTransaction
             Id = Guid.CreateVersion7(now),
             GlobalTransactionId = Guid.NewGuid(),
             PaymentRequestId = payment.Id,
-            PayerAccountId = card?.AccountId,
-            CardId = card?.Id,
+            PayerAccountId = payerAccountId,
+            CardId = cardId,
             Amount = payment.Amount,
             Currency = payment.Currency,
             Status = declineReason is null ? BankTransactionStatus.Approved : BankTransactionStatus.Declined,
