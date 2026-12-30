@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bank.Api.Features.Payments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Bank.Api.Pages;
 
 /// <summary>
-/// The only page in all three systems where card data is entered. Public: the customer does not sign in, and the random
+/// Where the customer pays: enters the card data (the only such page in all three systems) or scans the QR code. Public: the customer does not sign in, and the random
 /// payment ID in the address is what gives access to exactly one payment.
 /// </summary>
 [AllowAnonymous]
@@ -17,6 +18,7 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
     private static readonly TimeZoneInfo CustomerTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
 
     private const int ReturnAfterSeconds = 3;
+    private const int CheckEverySeconds = 3;
 
     private IReadOnlySet<string> _wrongFields = new HashSet<string>();
 
@@ -68,6 +70,11 @@ public sealed class PayModel(GetPaymentPageHandler handler, TimeProvider clock) 
         if (Payment.State is PaymentPageState.Paid or PaymentPageState.Declined or PaymentPageState.Expired)
         {
             Response.Headers["Refresh"] = $"{ReturnAfterSeconds}; url={Payment.ReturnUrl}";
+        }
+        else if (Payment.State is PaymentPageState.ScanQrCode)
+        {
+            // The customer pays on the phone, so this page opens itself again until the outcome is known.
+            Response.Headers["Refresh"] = CheckEverySeconds.ToString(CultureInfo.InvariantCulture);
         }
     }
 

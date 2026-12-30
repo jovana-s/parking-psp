@@ -1,8 +1,9 @@
 @page "/pay/{paymentId}"
 @model PayModel
 @{
-    ViewData["Title"] = Text["Title"];
     var payment = Model.Payment;
+    ViewData["Title"] = Text[payment?.QrCode is null ? "Title" : "QrTitle"];
+    ViewData["Footer"] = Text[payment?.QrCode is null ? "Footer" : "QrFooter"];
 }
 
 @if (payment is null)
@@ -60,6 +61,20 @@
             <p class="muted hint">@Text["OneAttempt"]</p>
         </form>
         <script src="~/pay.js" asp-append-version="true"></script>
+        break;
+
+    case PaymentPageState.ScanQrCode:
+        var code = payment.QrCode!;
+        @if (code.Rate is { } rate)
+        {
+            <p>@Text["AmountInRsd", code.AmountRsd.ToString("N2")]</p>
+            <p class="muted hint">@Text["ExchangeRate", payment.Currency, rate.ToString("N4")]</p>
+        }
+        <p class="muted">@Text["Deadline", Model.LocalDeadline.ToString("HH:mm"), Model.MinutesLeft]</p>
+
+        <div class="qr" role="img" aria-label="@Text["QrCode"]">@Html.Raw(QrImage.ToSvg(code.IpsText))</div>
+        <p>@Text["ScanQrCode"]</p>
+        <p class="muted hint">@Text["WaitingForQrPayment"]</p>
         break;
 
     case PaymentPageState.InProgress:

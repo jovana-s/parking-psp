@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using Bank.Api.Common;
 using Bank.Api.Features.Accounts;
+using Bank.Api.Features.ExchangeRates;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ public sealed record OpenPaymentResult(OpenPaymentResponse Payment, bool Created
 /// </summary>
 public sealed class OpenPaymentHandler(
     BankDbContext db,
+    CurrentExchangeRate exchangeRate,
     IOptions<PaymentPageOptions> paymentPage,
     TimeProvider clock,
     ILogger<OpenPaymentHandler> logger)
@@ -51,10 +53,8 @@ public sealed class OpenPaymentHandler(
         }
 
         // Another PSP's merchant looks the same as one that does not exist, so the answer reveals nothing.
-        var merchant = await db.Merchants.AsNoTracking()
-            .Where(m => m.MerchantId == command.MerchantId && m.PspClientId == pspClientId)
-            .Select(m => new { m.Id, m.Status })
-            .SingleOrDefaultAsync(ct);
+        var merchant = await db.Merchants.AsNoTracking().Include(m => m.Account)
+            .SingleOrDefaultAsync(m => m.MerchantId == command.MerchantId && m.PspClientId == pspClientId, ct);
         if (merchant is null)
         {
             return new Error(ErrorType.NotFound, "unknown_merchant", $"Merchant {command.MerchantId} does not exist.");
@@ -90,8 +90,19 @@ public sealed class OpenPaymentHandler(
             return new Error(ErrorType.Rejected, "currency_not_supported", $"The bank does not support {currency}.");
         }
 
+        // IPS payments exist only in RSD. The rate is read now, so the customer sees the final amount and it never changes.
+        ExchangeRate? rate = null;
+        if (payMethod == PayMethod.Qr && currency != "RSD" && (rate = await exchangeRate.ToRsd(currency, ct)) is null)
+        {
+            return new Error(ErrorType.Rejected, "exchange_rate_unavailable", $"There is no current rate from {currency} to RSD.");
+        }
+
         var payment = PaymentRequest.Create(NewPaymentId(), merchant.Id, stan, pspTimestamp, amount, currency, payMethod, expiresAt, now);
         db.PaymentRequests.Add(payment);
+        if (payMethod == PayMethod.Qr)
+        {
+            db.QrPayments.Add(QrPayment.Create(payment, merchant, rate, NewReferenceNumber()));
+        }
 
         try
         {
@@ -182,6 +193,9 @@ public sealed class OpenPaymentHandler(
         new(payment.PaymentId, paymentPage.Value.UrlFor(payment.PaymentId), payment.ExpiresAt);
 
     private static string NewPaymentId() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(PaymentIdBytes));
+
+    // 16 random digits. A repeated number is almost impossible, and the unique index would refuse it.
+    private static string NewReferenceNumber() => RandomNumberGenerator.GetString("0123456789", 16);
 
     // The contract uses milliseconds; the database keeps microseconds. Cutting here makes a repeated request
     // compare equal to what was stored.

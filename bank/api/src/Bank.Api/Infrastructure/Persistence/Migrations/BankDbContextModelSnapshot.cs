@@ -210,6 +210,49 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("cards", (string)null);
                 });
 
+            modelBuilder.Entity("Bank.Domain.ExchangeRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BaseCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("base_currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<string>("QuoteCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("quote_currency")
+                        .IsFixedLength();
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BaseCurrency", "QuoteCurrency", "FetchedAt");
+
+                    b.ToTable("exchange_rates", (string)null);
+                });
+
             modelBuilder.Entity("Bank.Domain.Hold", b =>
                 {
                     b.Property<Guid>("Id")
@@ -477,6 +520,51 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("psp_client_keys", (string)null);
                 });
 
+            modelBuilder.Entity("Bank.Domain.QrPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AmountRsd")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount_rsd");
+
+                    b.Property<Guid?>("ExchangeRateId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("exchange_rate_id");
+
+                    b.Property<string>("IpsText")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("ips_text");
+
+                    b.Property<Guid>("PaymentRequestId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("payment_request_id");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("varchar(25)")
+                        .HasColumnName("reference");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExchangeRateId");
+
+                    b.HasIndex("PaymentRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.ToTable("qr_payments", (string)null);
+                });
+
             modelBuilder.Entity("Bank.Domain.Refund", b =>
                 {
                     b.Property<Guid>("Id")
@@ -607,6 +695,20 @@ namespace Bank.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("PspClient");
+                });
+
+            modelBuilder.Entity("Bank.Domain.QrPayment", b =>
+                {
+                    b.HasOne("Bank.Domain.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Bank.Domain.PaymentRequest", null)
+                        .WithOne()
+                        .HasForeignKey("Bank.Domain.QrPayment", "PaymentRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Bank.Domain.Refund", b =>

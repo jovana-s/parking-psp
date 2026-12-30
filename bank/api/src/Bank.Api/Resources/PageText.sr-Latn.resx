@@ -79,4 +79,25 @@
   <data name="Footer" xml:space="preserve">
     <value>Podatke o kartici vidi samo banka. CVV se nigde ne čuva.</value>
   </data>
+  <data name="QrTitle" xml:space="preserve">
+    <value>Plaćanje QR kodom</value>
+  </data>
+  <data name="AmountInRsd" xml:space="preserve">
+    <value>Plaćate u dinarima: {0} RSD</value>
+  </data>
+  <data name="ExchangeRate" xml:space="preserve">
+    <value>Srednji kurs NBS: 1 {0} = {1} RSD</value>
+  </data>
+  <data name="QrCode" xml:space="preserve">
+    <value>IPS QR kod za plaćanje</value>
+  </data>
+  <data name="ScanQrCode" xml:space="preserve">
+    <value>Skenirajte kod mobilnom aplikacijom svoje banke i potvrdite plaćanje.</value>
+  </data>
+  <data name="WaitingForQrPayment" xml:space="preserve">
+    <value>Ova stranica sama prikazuje ishod kada platite.</value>
+  </data>
+  <data name="QrFooter" xml:space="preserve">
+    <value>Iznos je određen i ne može da se promeni.</value>
+  </data>
 </root>

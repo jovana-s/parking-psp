@@ -12,6 +12,8 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
     public DbSet<Merchant> Merchants => Set<Merchant>();
     public DbSet<Card> Cards => Set<Card>();
     public DbSet<PaymentRequest> PaymentRequests => Set<PaymentRequest>();
+    public DbSet<QrPayment> QrPayments => Set<QrPayment>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<Refund> Refunds => Set<Refund>();
@@ -99,6 +101,28 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasIndex(x => new { x.MerchantRef, x.Stan, x.PspTimestamp }).IsUnique();
 
             e.HasOne<Merchant>().WithMany().HasForeignKey(x => x.MerchantRef);
+        });
+
+        b.Entity<QrPayment>(e =>
+        {
+            e.ToTable("qr_payments");
+            e.Property(x => x.Reference).HasMaxLength(25);
+            e.Property(x => x.IpsText).HasMaxLength(500);
+            e.Property(x => x.AmountRsd).HasPrecision(18, 2);
+            // A scanned code always leads to exactly one payment.
+            e.HasIndex(x => x.Reference).IsUnique();
+            e.HasOne<PaymentRequest>().WithOne().HasForeignKey<QrPayment>(x => x.PaymentRequestId);
+            e.HasOne<ExchangeRate>().WithMany().HasForeignKey(x => x.ExchangeRateId);
+        });
+
+        b.Entity<ExchangeRate>(e =>
+        {
+            e.ToTable("exchange_rates");
+            e.Property(x => x.BaseCurrency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.QuoteCurrency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Rate).HasPrecision(18, 6);
+            e.Property(x => x.Source).HasMaxLength(100);
+            e.HasIndex(x => new { x.BaseCurrency, x.QuoteCurrency, x.FetchedAt });
         });
 
         b.Entity<BankTransaction>(e =>

@@ -29,3 +29,5 @@ button { width: 100%; margin-top: 20px; padding: 12px; font: inherit; color: #ff
 button:disabled { opacity: .55; cursor: not-allowed; }
 .hint { margin-top: 8px; font-size: 13px; }
 footer { margin-top: 28px; font-size: 13px; color: var(--muted); }
+.qr { max-width: 280px; margin: 16px auto; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.qr svg { display: block; width: 100%; }
