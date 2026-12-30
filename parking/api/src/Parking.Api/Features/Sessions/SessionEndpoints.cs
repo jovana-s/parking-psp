@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Parking.Api.Features.Payments;
 using Parking.Api.Infrastructure.Security;
 
 namespace Parking.Api.Features.Sessions;
@@ -22,7 +23,7 @@ public static class SessionEndpoints
                 CancellationToken ct) =>
                 (await handler.Handle(user.GetUserId(), idempotencyKey, command, ct)).ToHttpResult(session =>
                     Results.Json(session, statusCode: StatusCodes.Status201Created)))
-            .Produces<StartSessionResponse>(StatusCodes.Status201Created)
+            .Produces<PaymentLinkResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

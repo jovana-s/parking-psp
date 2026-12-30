@@ -15,7 +15,7 @@ public sealed class RefundOutcome(ParkingDbContext db, ILogger<RefundOutcome> lo
     public static bool IsAboutRefund(string? eventType, PspTransaction transaction) =>
         eventType == "refund.failed" ? transaction.Refund?.Status == "FAILED" : transaction.Status == "REFUNDED";
 
-    /// <param name="order">Locked by the caller, who also saves the changes.</param>
+    /// <param name="order">Locked by the caller and loaded by <see cref="OrderLoading.LoadParking"/>. The caller saves the changes.</param>
     public OutcomeResult Apply(ParkingOrder order, PspTransaction transaction, StatusChangeSource source, DateTime now)
     {
         if (!transaction.IsAbout(order))
@@ -28,7 +28,7 @@ public sealed class RefundOutcome(ParkingDbContext db, ILogger<RefundOutcome> lo
         return Apply(order, transaction.Status == "REFUNDED", transaction.Refund?.FailureReason, source, now);
     }
 
-    /// <param name="order">Locked by the caller, who also saves the changes.</param>
+    /// <param name="order">Locked by the caller and loaded by <see cref="OrderLoading.LoadParking"/>. The caller saves the changes.</param>
     public OutcomeResult Apply(ParkingOrder order, bool isMoneyReturned, string? failureReason, StatusChangeSource source, DateTime now)
     {
         var outcome = isMoneyReturned ? RefundStatus.Completed : RefundStatus.Failed;
@@ -46,6 +46,12 @@ public sealed class RefundOutcome(ParkingDbContext db, ILogger<RefundOutcome> lo
 
         order.EndRefund(isMoneyReturned);
         db.RecordChange(order.SessionId, HistoryEntityType.Refund, order.Id, RefundStatus.Requested, order.RefundStatus, source, failureReason, now);
+
+        if (isMoneyReturned && order.Extension is { } extension)
+        {
+            extension.MarkRefunded();
+            db.RecordChange(order.SessionId, HistoryEntityType.Extension, extension.Id, ExtensionStatus.Rejected, extension.Status, source, null, now);
+        }
 
         // After a failed refund a person has to help the driver, so it must be noticed.
         logger.Log(isMoneyReturned ? LogLevel.Information : LogLevel.Error,

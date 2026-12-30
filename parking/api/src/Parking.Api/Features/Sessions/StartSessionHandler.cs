@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Parking.Api.Common;
+using Parking.Api.Features.Payments;
 using Parking.Api.Infrastructure.Persistence;
-using Parking.Api.Infrastructure.Psp;
 using Parking.Domain;
 
 namespace Parking.Api.Features.Sessions;
@@ -9,36 +9,24 @@ namespace Parking.Api.Features.Sessions;
 /// <param name="ExpectedAmount">The price the driver saw. Only compared with the server's price, never charged.</param>
 public sealed record StartSessionCommand(Guid ZoneId, Guid VehicleId, int Minutes, decimal ExpectedAmount);
 
-public sealed record StartSessionResponse(
-    Guid SessionId,
-    decimal Amount,
-    string Currency,
-    int Minutes,
-    string PaymentUrl,
-    DateTime PaymentDeadline);
-
 /// <summary>
 /// Starts parking: saves a PENDING session with its first order and asks the PSP for a payment link.
 /// The session becomes ACTIVE only when the PSP confirms the payment.
 /// </summary>
 public sealed class StartSessionHandler(
-    ParkingDbContext db, IPspClient psp, SessionExpiry expiry, TimeProvider clock, ILogger<StartSessionHandler> logger)
+    ParkingDbContext db, PaymentStarter payments, SessionExpiry expiry, TimeProvider clock, ILogger<StartSessionHandler> logger)
 {
-    private const int MaxIdempotencyKeyLength = 64;
-
-    public async Task<Result<StartSessionResponse>> Handle(
+    public async Task<Result<PaymentLinkResponse>> Handle(
         Guid userId, string? idempotencyKey, StartSessionCommand command, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > MaxIdempotencyKeyLength)
+        if (PaymentStarter.CheckKey(idempotencyKey) is { } keyError)
         {
-            return new Error(ErrorType.Validation, "idempotency_key_invalid",
-                $"The Idempotency-Key header is required (at most {MaxIdempotencyKeyLength} characters).");
+            return keyError;
         }
 
-        // A repeated request (e.g. a double click) gets the order that already exists.
-        if (await FindOrder(idempotencyKey, ct) is { } existing)
+        if (await payments.Repeat(idempotencyKey!, userId, sessionId: null, ct) is { } existing)
         {
-            return await Resume(existing, userId, ct);
+            return existing;
         }
 
         if (!await db.Vehicles.AnyAsync(v => v.Id == command.VehicleId && v.UserId == userId, ct))
@@ -74,7 +62,7 @@ public sealed class StartSessionHandler(
 
         await expiry.CloseForVehicle(command.VehicleId, ct);
 
-        var order = CreateSessionWithOrder(userId, command.VehicleId, zone, quote, idempotencyKey, now);
+        var order = CreateSessionWithOrder(userId, command.VehicleId, zone, quote, idempotencyKey!, now);
 
         try
         {
@@ -85,9 +73,9 @@ public sealed class StartSessionHandler(
             db.ChangeTracker.Clear();
 
             // The same request arrived twice at the same moment (a double click), and the other one was saved first.
-            if (await FindOrder(idempotencyKey, ct) is { } saved)
+            if (await payments.Repeat(idempotencyKey!, userId, sessionId: null, ct) is { } saved)
             {
-                return await Resume(saved, userId, ct);
+                return saved;
             }
 
             if (exception.IsDuplicateKey("IX_parking_sessions_open_vehicle_key"))
@@ -101,7 +89,7 @@ public sealed class StartSessionHandler(
 
         logger.LogInformation("Order {MerchantOrderId} created for session {SessionId}", order.MerchantOrderId, order.SessionId);
 
-        return await RequestPayment(order, ct);
+        return await payments.RequestLink(order, ct);
     }
 
     private ParkingOrder CreateSessionWithOrder(
@@ -117,84 +105,12 @@ public sealed class StartSessionHandler(
             CreatedAt = now,
         };
 
-        var order = new ParkingOrder
-        {
-            Id = Guid.CreateVersion7(now),
-            MerchantOrderId = Guid.NewGuid().ToString("N"),
-            Session = session,
-            OrderType = OrderType.New,
-            Amount = quote.Amount,
-            Currency = quote.Currency,
-            DurationMinutes = quote.Minutes,
-            Status = OrderStatus.PendingPayment,
-            IdempotencyKey = idempotencyKey,
-            ExpiresAt = PaymentDeadline.Calculate(zone, now),
-            RefundStatus = RefundStatus.None,
-            CreatedAt = now,
-        };
-
-        // If no webhook comes, the background job asks the PSP.
-        order.ScheduleNextCheck(now);
+        var order = ParkingOrder.Create(OrderType.New, session, zone, quote, idempotencyKey, now);
 
         db.ParkingOrders.Add(order);
-        session.StatusHistory.Add(Created(HistoryEntityType.Session, session.Id, SessionStatus.Pending, now));
-        session.StatusHistory.Add(Created(HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, now));
+        db.RecordCreation(session.Id, HistoryEntityType.Session, session.Id, session.Status, now);
+        db.RecordCreation(session.Id, HistoryEntityType.Order, order.Id, order.Status, now);
 
         return order;
     }
-
-    private static StatusHistoryEntry Created<TStatus>(HistoryEntityType type, Guid id, TStatus status, DateTime now)
-        where TStatus : struct, Enum => new()
-    {
-        EntityType = type,
-        EntityId = id,
-        ToStatus = UpperSnakeEnumConverter<TStatus>.ToText(status),
-        Source = StatusChangeSource.User,
-        OccurredAt = now,
-    };
-
-    private Task<ParkingOrder?> FindOrder(string idempotencyKey, CancellationToken ct) =>
-        db.ParkingOrders.Include(o => o.Session).SingleOrDefaultAsync(o => o.IdempotencyKey == idempotencyKey, ct);
-
-    private async Task<Result<StartSessionResponse>> Resume(ParkingOrder order, Guid userId, CancellationToken ct)
-    {
-        if (order.Session.UserId != userId || order.OrderType != OrderType.New)
-        {
-            return new Error(ErrorType.Conflict, "idempotency_key_reused", "This Idempotency-Key was already used for another request.");
-        }
-
-        // Nothing was charged and this order can no longer be paid. The driver needs a new one, with a new key.
-        if (order.Status is OrderStatus.Failed or OrderStatus.Expired)
-        {
-            return new Error(ErrorType.Conflict, "payment_ended", "This payment has already ended without success. Start a new one.");
-        }
-
-        // Without a link the PSP did not answer last time, so it is asked again.
-        return order.PaymentUrl is null ? await RequestPayment(order, ct) : ToResponse(order);
-    }
-
-    private async Task<Result<StartSessionResponse>> RequestPayment(ParkingOrder order, CancellationToken ct)
-    {
-        PspPayment payment;
-        try
-        {
-            payment = await psp.InitiatePayment(
-                new PaymentRequest(order.MerchantOrderId, order.Amount, order.Currency, order.CreatedAt, order.ExpiresAt), ct);
-        }
-        catch (Exception exception) when (!ct.IsCancellationRequested)
-        {
-            // The order stays saved without a link. The same request (same Idempotency-Key) tries again.
-            logger.LogWarning(exception, "PSP did not start the payment for order {MerchantOrderId}", order.MerchantOrderId);
-            return new Error(ErrorType.Unavailable, "payment_unavailable", "Payment is temporarily unavailable. Try again.");
-        }
-
-        order.PspTransactionId = payment.TransactionId;
-        order.PaymentUrl = payment.PaymentUrl;
-        await db.SaveChangesAsync(ct);
-
-        return ToResponse(order);
-    }
-
-    private static StartSessionResponse ToResponse(ParkingOrder order) =>
-        new(order.SessionId, order.Amount, order.Currency, order.DurationMinutes, order.PaymentUrl!, order.ExpiresAt);
 }

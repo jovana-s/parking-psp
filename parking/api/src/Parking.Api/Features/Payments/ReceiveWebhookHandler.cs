@@ -63,7 +63,7 @@ public sealed class ReceiveWebhookHandler(
             return OutcomeResult.AlreadyKnown;
         }
 
-        await db.Entry(order).Reference(o => o.Session).LoadAsync(ct);
+        await db.LoadParking(order, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var result = RefundOutcome.IsAboutRefund(webhook.EventType, transaction)
             ? refunds.Apply(order, transaction, StatusChangeSource.PspWebhook, now)

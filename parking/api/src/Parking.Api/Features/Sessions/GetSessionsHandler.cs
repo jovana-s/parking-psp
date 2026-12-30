@@ -15,6 +15,7 @@ public sealed record SessionResponse(
     int ExtensionsCount,
     List<OrderResponse> Orders);
 
+/// <param name="PaymentUrl">Where the driver can continue the payment. Null when it has ended or its deadline has passed.</param>
 public sealed record OrderResponse(
     OrderType Type,
     decimal Amount,
@@ -23,13 +24,16 @@ public sealed record OrderResponse(
     OrderStatus Status,
     RefundStatus RefundStatus,
     DateTime CreatedAt,
-    DateTime? PaidAt);
+    DateTime? PaidAt,
+    string? PaymentUrl);
 
 /// <summary>The driver's sessions, newest first, each with its orders: the first purchase and every extension.</summary>
 public sealed class GetSessionsHandler(ParkingDbContext db, TimeProvider clock)
 {
     public async Task<List<SessionResponse>> Handle(Guid userId, CancellationToken ct)
     {
+        var now = clock.GetUtcNow().UtcDateTime;
+
         var sessions = await db.ParkingSessions
             .AsNoTracking()
             .Where(s => s.UserId == userId)
@@ -42,12 +46,12 @@ public sealed class GetSessionsHandler(ParkingDbContext db, TimeProvider clock)
                 ZoneName = s.Zone.Name,
                 Orders = s.Orders
                     .OrderBy(o => o.CreatedAt)
-                    .Select(o => new OrderResponse(o.OrderType, o.Amount, o.Currency, o.DurationMinutes, o.Status, o.RefundStatus, o.CreatedAt, o.PaidAt))
+                    .Select(o => new OrderResponse(
+                        o.OrderType, o.Amount, o.Currency, o.DurationMinutes, o.Status, o.RefundStatus, o.CreatedAt, o.PaidAt,
+                        o.Status == OrderStatus.PendingPayment && o.ExpiresAt > now ? o.PaymentUrl : null))
                     .ToList(),
             })
             .ToListAsync(ct);
-
-        var now = clock.GetUtcNow().UtcDateTime;
 
         return sessions
             .Select(x => new SessionResponse(

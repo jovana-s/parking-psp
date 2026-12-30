@@ -21,7 +21,7 @@ public enum OutcomeResult
 
 /// <summary>
 /// Turns the PSP's final status into the status of the order and its session. This is the only place where parking becomes
-/// active, and it is reached only with a status that surely came from the PSP, never because the driver returned to the site.
+/// active or is extended, and it is reached only with a status that surely came from the PSP, never because the driver returned to the site.
 /// </summary>
 public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> logger)
 {
@@ -33,7 +33,7 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
         _ => false,
     };
 
-    /// <param name="order">Locked by the caller and loaded with its session. The caller saves the changes.</param>
+    /// <param name="order">Locked by the caller and loaded by <see cref="OrderLoading.LoadParking"/>. The caller saves the changes.</param>
     public OutcomeResult Apply(ParkingOrder order, PspTransaction transaction, StatusChangeSource source, DateTime now)
     {
         // Special case 1: the parking is given only for exactly the price that this order has.
@@ -86,7 +86,7 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
     /// The PSP does not know the order and it is too late to pay it, so nothing was or will be charged. An order that has
     /// ended in the meantime stays as it is.
     /// </summary>
-    /// <param name="order">Locked by the caller and loaded with its session. The caller saves the changes.</param>
+    /// <param name="order">Locked by the caller and loaded by <see cref="OrderLoading.LoadParking"/>. The caller saves the changes.</param>
     public void ExpireUnknown(ParkingOrder order, DateTime now)
     {
         if (order.Status != OrderStatus.PendingPayment)
@@ -110,6 +110,15 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
     {
         order.MarkNotPaid(outcome, globalTransactionId);
         db.RecordChange(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, details, now);
+
+        // An extension that was not paid changes nothing: the time paid before stays valid.
+        if (order.Extension is { } extension)
+        {
+            extension.Reject(now);
+            db.RecordChange(order.SessionId, HistoryEntityType.Extension, extension.Id, ExtensionStatus.Pending, extension.Status, source, "The order was not paid.", now);
+            return;
+        }
+
         order.Session.CancelUnpaid();
         db.RecordChange(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, "The order was not paid.", now);
     }
@@ -118,21 +127,45 @@ public sealed class PaymentOutcome(ParkingDbContext db, ILogger<PaymentOutcome> 
         logger.LogInformation("Order {MerchantOrderId} is {OrderStatus}, session {SessionId} is {SessionStatus}",
             order.MerchantOrderId, order.Status, order.SessionId, order.Session.Status);
 
+    /// <returns>Why the paid parking could not be given. Null when it was given.</returns>
+    private string? StartParking(ParkingOrder order, StatusChangeSource source, DateTime now)
+    {
+        var started = order.Session.StartPaidParking(order.PaidAt!.Value, order.DurationMinutes, now);
+        var reason = started ? null : "The confirmation came after the paid time had passed.";
+        db.RecordChange(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source, reason, now);
+        return reason;
+    }
+
+    /// <returns>Why the paid time could not be added. Null when it was added.</returns>
+    private string? ExtendParking(ParkingOrder order, SessionExtension extension, StatusChangeSource source, DateTime now)
+    {
+        var reason = order.Session.ExtendPaid(extension, order, order.Session.Zone, now) switch
+        {
+            null => null,
+            ExtensionRejection.PaidTooLate => "The payment came after its deadline.",
+            ExtensionRejection.ConfirmedTooLate => "The confirmation came after the extended time had passed.",
+            ExtensionRejection.NoLongerAllowed => "The zone rules no longer allow the extension.",
+            var other => throw new InvalidOperationException($"Unknown rejection {other}."),
+        };
+        db.RecordChange(order.SessionId, HistoryEntityType.Extension, extension.Id, ExtensionStatus.Pending, extension.Status, source, reason, now);
+        return reason;
+    }
+
     private void Pay(ParkingOrder order, PspTransaction transaction, StatusChangeSource source, DateTime now)
     {
         var paidAt = transaction.AcquirerTimestamp!.Value.UtcDateTime;
         order.MarkPaid(transaction.GlobalTransactionId!, paidAt);
         db.RecordChange(order.SessionId, HistoryEntityType.Order, order.Id, OrderStatus.PendingPayment, order.Status, source, null, now);
 
-        var started = order.Session.StartPaidParking(paidAt, order.DurationMinutes, now);
-        db.RecordChange(order.SessionId, HistoryEntityType.Session, order.SessionId, SessionStatus.Pending, order.Session.Status, source,
-            started ? null : "The confirmation came after the paid time had passed.", now);
+        var reason = order.Extension is { } extension
+            ? ExtendParking(order, extension, source, now)
+            : StartParking(order, source, now);
 
-        if (!started)
+        if (reason is not null)
         {
             order.RequestRefund(Guid.NewGuid().ToString("N"), now);
             db.RecordChange(order.SessionId, HistoryEntityType.Refund, order.Id, RefundStatus.None, order.RefundStatus, source, null, now);
-            logger.LogWarning("Order {MerchantOrderId} was paid too late to give the parking: a refund is needed", order.MerchantOrderId);
+            logger.LogWarning("The parking of order {MerchantOrderId} could not be given, a refund is needed: {Reason}", order.MerchantOrderId, reason);
         }
     }
 }

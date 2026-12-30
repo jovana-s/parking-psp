@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Parking.Api.Features.Payments;
 using Parking.Api.Features.Sessions;
 using Parking.Api.Infrastructure.Persistence;
 using Parking.Api.Infrastructure.Psp;
@@ -201,7 +202,7 @@ public class StartSessionTests(DatabaseFixture database)
     }
 
     private StartSessionHandler Handler(ParkingDbContext db, IPspClient? psp = null) =>
-        new(db, psp ?? new FakePspClient(), new SessionExpiry(db, _clock), _clock, NullLogger<StartSessionHandler>.Instance);
+        new(db, new PaymentStarter(db, psp ?? new FakePspClient(), NullLogger<PaymentStarter>.Instance), new SessionExpiry(db, _clock), _clock, NullLogger<StartSessionHandler>.Instance);
 
     private static string NewKey() => Guid.NewGuid().ToString();
 

@@ -45,6 +45,7 @@ public sealed class RefundSender(
         var order = await db.ParkingOrders
             .FromSql($"SELECT * FROM parking_orders WHERE id = {orderId} FOR UPDATE")
             .SingleAsync(ct);
+        await db.LoadParking(order, ct);
 
         outcome.Apply(order, refund.Status == "COMPLETED", refund.FailureReason, StatusChangeSource.StatusCheck, clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);

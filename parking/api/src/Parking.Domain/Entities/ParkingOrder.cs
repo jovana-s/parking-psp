@@ -35,6 +35,30 @@ public class ParkingOrder
     public ParkingSession Session { get; set; } = null!;
     public SessionExtension? Extension { get; set; }
 
+    /// <summary>A new order that waits for its payment. The price is locked in it. If no webhook comes, the background job asks the PSP.</summary>
+    public static ParkingOrder Create(
+        OrderType type, ParkingSession session, Zone zone, PriceQuote quote, string idempotencyKey, DateTime now)
+    {
+        var order = new ParkingOrder
+        {
+            Id = Guid.CreateVersion7(now),
+            MerchantOrderId = Guid.NewGuid().ToString("N"),
+            SessionId = session.Id,
+            Session = session,
+            OrderType = type,
+            Amount = quote.Amount,
+            Currency = quote.Currency,
+            DurationMinutes = quote.Minutes,
+            Status = OrderStatus.PendingPayment,
+            IdempotencyKey = idempotencyKey,
+            ExpiresAt = PaymentDeadline.Calculate(zone, now),
+            RefundStatus = RefundStatus.None,
+            CreatedAt = now,
+        };
+        order.ScheduleNextCheck(now);
+        return order;
+    }
+
     /// <summary>The PSP opens no payment after the deadline, so an order it does not know by now will never be paid.</summary>
     public bool IsTooLateToPay(DateTime now) => now >= ExpiresAt + ClockTolerance;
 

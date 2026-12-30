@@ -8,6 +8,7 @@ namespace Parking.Api.Features.Sessions;
 /// <summary>
 /// Writes EXPIRED for active sessions whose time has run out. Drivers see the right status even before that, but until it is
 /// written the session still holds the vehicle, which can have only one open session.
+/// Special case 7: a session whose extension is still being paid stays open, because the payment may yet prolong it.
 /// </summary>
 public sealed class SessionExpiry(ParkingDbContext db, TimeProvider clock)
 {
@@ -19,7 +20,13 @@ public sealed class SessionExpiry(ParkingDbContext db, TimeProvider clock)
     {
         var now = Now();
         return await Close(db.ParkingSessions.FromSql(
-            $"SELECT * FROM parking_sessions WHERE status = 'ACTIVE' AND ends_at <= {now} ORDER BY ends_at LIMIT {BatchSize} FOR UPDATE SKIP LOCKED"),
+            $"""
+            SELECT * FROM parking_sessions s
+            WHERE status = 'ACTIVE' AND ends_at <= {now}
+              AND NOT EXISTS (SELECT 1 FROM session_extensions e WHERE e.pending_session_key = s.id)
+            ORDER BY ends_at LIMIT {BatchSize}
+            FOR UPDATE SKIP LOCKED
+            """),
             now, ct) == BatchSize;
     }
 
@@ -38,7 +45,15 @@ public sealed class SessionExpiry(ParkingDbContext db, TimeProvider clock)
         // sessions at the same time do not wait.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var sessions = await lockedSessions.ToListAsync(ct);
-        foreach (var session in sessions)
+
+        // Asked again now that the sessions are locked: an extension may have been saved just before that.
+        var ids = sessions.ConvertAll(s => s.Id);
+        var beingExtended = await db.SessionExtensions
+            .Where(e => e.PendingSessionKey != null && ids.Contains(e.SessionId))
+            .Select(e => e.SessionId)
+            .ToListAsync(ct);
+
+        foreach (var session in sessions.Where(s => !beingExtended.Contains(s.Id)))
         {
             session.Expire(now);
             db.StatusHistory.Add(new StatusHistoryEntry

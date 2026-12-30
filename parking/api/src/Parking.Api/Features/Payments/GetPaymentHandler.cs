@@ -6,6 +6,8 @@ using Parking.Domain;
 namespace Parking.Api.Features.Payments;
 
 public sealed record PaymentResponse(
+    Guid SessionId,
+    OrderType Type,
     OrderStatus Status,
     decimal Amount,
     string Currency,
@@ -45,7 +47,7 @@ public sealed class GetPaymentHandler(ParkingDbContext db, TimeProvider clock)
 
         var order = payment.Order;
         return new PaymentResponse(
-            order.Status, order.Amount, order.Currency, order.DurationMinutes, payment.Plate, payment.ZoneCode, payment.ZoneName,
+            order.SessionId, order.OrderType, order.Status, order.Amount, order.Currency, order.DurationMinutes, payment.Plate, payment.ZoneCode, payment.ZoneName,
             order.RefundStatus, payment.Session.EffectiveStatus(clock.GetUtcNow().UtcDateTime), payment.Session.EndsAt);
     }
 }

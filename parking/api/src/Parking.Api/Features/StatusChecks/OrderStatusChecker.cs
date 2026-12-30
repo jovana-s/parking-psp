@@ -49,7 +49,7 @@ public sealed class OrderStatusChecker(
         var order = await db.ParkingOrders
             .FromSql($"SELECT * FROM parking_orders WHERE id = {orderId} FOR UPDATE")
             .SingleAsync(ct);
-        await db.Entry(order).Reference(o => o.Session).LoadAsync(ct);
+        await db.LoadParking(order, ct);
 
         var now = clock.GetUtcNow().UtcDateTime;
         if (transaction is null)

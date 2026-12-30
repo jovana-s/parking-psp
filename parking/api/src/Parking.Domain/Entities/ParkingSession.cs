@@ -60,6 +60,38 @@ public class ParkingSession
         Status = SessionStatus.Cancelled;
     }
 
+    /// <summary>
+    /// Special case 7: gives the added time of a paid extension, or rejects it. The moment of payment decides, not the moment
+    /// of the confirmation: parking may have run out in the meantime. The time is added to the original end, so there is no gap.
+    /// </summary>
+    /// <param name="zone">Loaded with its rules, which may have changed during the payment.</param>
+    /// <returns>Null when the session is extended. Otherwise it is unchanged and the money must be returned.</returns>
+    public ExtensionRejection? ExtendPaid(SessionExtension extension, ParkingOrder order, Zone zone, DateTime nowUtc)
+    {
+        if (Status != SessionStatus.Active || EndsAt is not { } endsAt || order.PaidAt is not { } paidAt)
+        {
+            throw new InvalidOperationException($"Session {Id} is {Status}, so extension {extension.Id} cannot be applied.");
+        }
+
+        var newEndsAt = endsAt.AddMinutes(extension.AddedMinutes);
+        ExtensionRejection? rejection =
+            order.IsTooLateToPay(paidAt) ? ExtensionRejection.PaidTooLate
+            : newEndsAt <= nowUtc ? ExtensionRejection.ConfirmedTooLate
+            : !ExtensionCalculator.IsAllowed(zone, ExtensionsCount, extension.AddedMinutes) ? ExtensionRejection.NoLongerAllowed
+            : null;
+
+        if (rejection is not null)
+        {
+            extension.Reject(nowUtc);
+            return rejection;
+        }
+
+        EndsAt = newEndsAt;
+        ExtensionsCount++;
+        extension.Apply(newEndsAt, nowUtc);
+        return null;
+    }
+
     /// <summary>The paid time has run out, so the vehicle can be parked again.</summary>
     public void Expire(DateTime nowUtc)
     {

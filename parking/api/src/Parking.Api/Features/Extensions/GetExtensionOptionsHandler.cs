@@ -16,6 +16,7 @@ public sealed class GetExtensionOptionsHandler(ParkingDbContext db, TimeProvider
         // Another driver's session looks the same as one that does not exist.
         var session = await db.ParkingSessions
             .AsNoTracking()
+            .Include(s => s.Extensions)
             .Include(s => s.Zone).ThenInclude(z => z.Rule)
             .Include(s => s.Zone).ThenInclude(z => z.Tariffs)
             .SingleOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);

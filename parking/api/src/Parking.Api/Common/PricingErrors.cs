@@ -23,6 +23,8 @@ public static class PricingErrors
             "Parking cannot be extended in this zone."),
         ExtensionError.LimitReached => new Error(ErrorType.Conflict, "extension_limit_reached",
             $"Parking in this zone can be extended at most {rule.MaxExtensions} times."),
+        ExtensionError.InProgress => new Error(ErrorType.Conflict, "extension_in_progress",
+            "The payment of another extension of this session is in progress."),
         ExtensionError.NotNeeded => new Error(ErrorType.Conflict, "extension_not_needed",
             $"Parking is free after {rule.BillingEnd:HH\\:mm}, so there is nothing to extend."),
         _ => throw new InvalidOperationException($"Unknown extension error {error}."),
