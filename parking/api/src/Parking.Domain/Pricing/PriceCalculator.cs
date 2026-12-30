@@ -24,20 +24,31 @@ public static class PriceCalculator
 {
     public static PricingResult Calculate(Zone zone, DateTime startsAtUtc, int minutes)
     {
-        var rule = zone.Rule ?? throw new InvalidOperationException($"Zone {zone.Code} has no rules.");
+        var rule = RuleOf(zone);
 
         if (minutes < rule.MinMinutes || minutes > rule.MaxMinutes || minutes % rule.StepMinutes != 0)
         {
             return PricingError.DurationNotAllowed;
         }
 
-        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(zone.TimeZoneId);
-        var start = DateTime.SpecifyKind(startsAtUtc, DateTimeKind.Utc);
-
-        if (!IsBillingTime(rule, ToLocal(start, timeZone)))
+        if (!IsBillingTime(zone, startsAtUtc))
         {
             return PricingError.OutsideBillingHours;
         }
+
+        return Quote(zone, startsAtUtc, minutes);
+    }
+
+    /// <summary>Whether parking is charged at that moment.</summary>
+    public static bool IsBillingTime(Zone zone, DateTime utc) =>
+        IsBillingTime(RuleOf(zone), ToLocal(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById(zone.TimeZoneId)));
+
+    /// <summary>Only the price, without checking whether the zone allows such parking.</summary>
+    public static PriceQuote Quote(Zone zone, DateTime startsAtUtc, int minutes)
+    {
+        var rule = RuleOf(zone);
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(zone.TimeZoneId);
+        var start = DateTime.SpecifyKind(startsAtUtc, DateTimeKind.Utc);
 
         var amount = 0m;
         for (var minute = 0; minute < minutes; minute++)
@@ -56,6 +67,9 @@ public static class PriceCalculator
         return new PriceQuote(start, start.AddMinutes(minutes), minutes,
             Math.Round(amount, 2, MidpointRounding.AwayFromZero), zone.Currency);
     }
+
+    private static ZoneRule RuleOf(Zone zone) =>
+        zone.Rule ?? throw new InvalidOperationException($"Zone {zone.Code} has no rules.");
 
     private static DateTime ToLocal(DateTime utc, TimeZoneInfo timeZone) => TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone);
 
