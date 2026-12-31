@@ -65,7 +65,12 @@ builder.Services.AddLocalization(options => options.ResourcesPath = "Resources")
 // Non-English letters (Serbian texts) are written as they are, not as &#x...; codes; HTML is still safely encoded.
 builder.Services.AddWebEncoders(options => options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 // Browsers share cookies between ports of one host, so on localhost the default name could be the same as the PSP's.
-builder.Services.AddAntiforgery(options => options.Cookie.Name = "bank-antiforgery");
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.Name = "bank-antiforgery";
+    // Over HTTPS the cookie is never sent without it.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
 
 builder.Services.AddErrorHandling();
 builder.Services.AddOpenApi();
