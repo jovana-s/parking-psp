@@ -154,6 +154,41 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_form_shown_by_one_instance_can_be_sent_to_another()
+    {
+        var (orderId, paymentPath) = await OpenTransaction();
+        await using var otherInstance = _factory.WithWebHostBuilder(_ => { });
+        var page = await _client.GetAsync(paymentPath);
+        var html = await page.Content.ReadAsStringAsync();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, paymentPath)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["method"] = "CARD",
+                ["__RequestVerificationToken"] = FormToken(html),
+            }),
+        };
+        request.Headers.Add("Cookie", page.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]));
+        var response = await otherInstance
+            .CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false })
+            .SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(TransactionStatus.AwaitingPayment, (await LoadTransaction(orderId)).Status);
+
+        // The shared keys are in the database only encrypted.
+        await using var db = database.CreateContext();
+        var keys = await db.DataProtectionKeys.ToListAsync();
+        Assert.NotEmpty(keys);
+        Assert.All(keys, key =>
+        {
+            Assert.Contains("<encryptedSecret", key.Xml);
+            Assert.DoesNotContain("<masterKey", key.Xml);
+        });
+    }
+
+    [Fact]
     public async Task The_customer_goes_to_the_place_the_plugin_gives_also_after_a_repeated_choice()
     {
         var (orderId, paymentPath) = await OpenTransaction();
@@ -289,7 +324,6 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Empty(await new AvailablePaymentMethods(db, []).For(clientId, "RSD", CancellationToken.None));
     }
 
-    /// <summary>Opens the page and submits its form, as the browser does.</summary>
     /// <summary>What someone with access to the database could do, past all rules in the code.</summary>
     private async Task ChangeInDatabase(string paymentPath, string change)
     {
@@ -301,15 +335,18 @@ public sealed class PaymentPageTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Equal(1, rows);
     }
 
+    /// <summary>Opens the page and submits its form, as the browser does.</summary>
     private async Task<HttpResponseMessage> ChooseMethod(string paymentPath, string method, bool withAntiforgeryToken = true) =>
         await Submit(paymentPath, method, withAntiforgeryToken ? await OpenForm(paymentPath) : null);
 
     /// <summary>Opens the page; the browser keeps the antiforgery cookie, and the form carries the matching token.</summary>
     private async Task<string> OpenForm(string paymentPath)
     {
-        var html = await _client.GetStringAsync(paymentPath);
-        return Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        return FormToken(await _client.GetStringAsync(paymentPath));
     }
+
+    private static string FormToken(string html) =>
+        Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
 
     private Task<HttpResponseMessage> Submit(string paymentPath, string method, string? antiforgeryToken)
     {

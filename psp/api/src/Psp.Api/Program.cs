@@ -38,6 +38,9 @@ builder.Services
     .Validate(o => o.IsValid(), "PaymentPage:BaseUrl must be an absolute http or https address.")
     .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
+builder.Services.AddSharedFormProtectionKeys();
+// Over HTTPS the cookie of the payment form is never sent without it.
+builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 builder.Services.AddMerchantSignatureAuthentication();
 builder.Services.AddWebhooks(builder.Configuration);
 builder.Services.AddStatusChecks();

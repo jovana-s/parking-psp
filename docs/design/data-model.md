@@ -33,6 +33,7 @@ Each service has its own MySQL database. The services communicate only through A
 | `transaction_events` | Append-only history of status changes |
 | `bank_requests` | Request to the bank (STAN, PSP_TIMESTAMP), one per transaction |
 | `webhook_outbox` | Notifications to clients with retries |
+| `data_protection_keys` | Encrypted keys that protect the form on the payment page, shared by all PSP instances |
 | `idempotency_keys` | Protection against duplicate submission |
 | `refunds` | Refunds |
 | `audit_log` | Record of access and events |

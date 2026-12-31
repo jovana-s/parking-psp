@@ -76,29 +76,28 @@ Each system is a separate origin (e.g. `parking.localhost`, `psp.localhost`, `ba
 
 ## Principles
 
-- **Stateless PSP.** All state is in the database, so another PSP instance can be added behind nginx without changing the code.
+- **Stateless PSP.** All state is in the database, including the keys that protect the form on the payment page, so another PSP instance can be added behind nginx without changing the code.
 - **Background jobs without duplication.** The webhook outbox, status checks and transaction expiry take work through `SELECT ... FOR UPDATE SKIP LOCKED`, so a record is never processed twice at the same time, even if another instance is added.
 - **Encrypted traffic all the way to the service.** For Parking and the PSP, nginx terminates TLS and opens a new TLS connection to the service, so there is no unencrypted traffic even when the services are on different nodes.
 - **Card data only in the bank.** Parking and the PSP never see the PAN and CVV. Neither does nginx: traffic for the bank is forwarded by host name (SNI) without decryption, and TLS ends in the bank itself.
 - **Payment method plug-ins.** The PSP has a payment method interface. Card and QR are two plug-ins, and a new one is added without changing the core.
 
-## Distribution across nodes
+## Running environments
 
-The specification requires the system to run on at least 2 computers or in the cloud. Plan:
+| Environment | What runs | Purpose |
+|---|---|---|
+| Development | Each system on its own (`parking/`, `psp/`, `bank/`), over HTTP, reachable only from the same computer | Writing and debugging code |
+| Whole system | `docker-compose.yml` in the root: all three systems behind nginx, over HTTPS, the PSP in two instances | Demonstration and load tests |
 
-| Node | Content |
-|---|---|
-| Node A | nginx, parking (UI, API, DB), Mailpit |
-| Node B | PSP (API, DB), bank (API, DB) |
+The certificates are signed by a local certificate authority that can sign only names under `localhost`; its key is deleted right after signing.
 
-For development everything runs from a single Docker Compose file on one computer. For the demonstration, Compose is split into two files, one per node (a second computer or an inexpensive cloud VM).
+**When a PSP instance stops,** nginx notices that it does not accept the connection and gives the request to the other one. A request that was already sent is not repeated, so nothing is done twice: the payment is finished by the status check instead. The stopped instance gets requests again when it returns.
 
 ## Known limitations
 
-- Every component runs as a single instance, so each of them is a single point of failure. High availability and database replication are out of scope.
+- Only the PSP runs in two instances. nginx, Parking, the bank and the databases are single points of failure.
+- During development the phone reaches the bank through the Expo server, and that first step inside the local network is HTTP.
 
 ## Open questions
 
 - With TLS passthrough the bank sees the address of nginx instead of the driver's. Limiting attempts by IP address in the bank requires the PROXY protocol or another way of passing the original address.
-- Whether two Docker nodes on one machine satisfy the "2 computers" requirement, or the professor expects physically separate machines or the cloud.
-- HTTPS for the mobile app on the local network: an mkcert CA installed on the phone, or a tunnel.

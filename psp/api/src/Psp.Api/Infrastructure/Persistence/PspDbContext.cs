@@ -1,10 +1,11 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Psp.Domain;
 
 namespace Psp.Api.Infrastructure.Persistence;
 
 /// <summary>The PSP database. The conventions at the end apply to every table.</summary>
-public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbContext(options)
+public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<ClientApiKey> ClientApiKeys => Set<ClientApiKey>();
@@ -14,6 +15,7 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
     public DbSet<TransactionEvent> TransactionEvents => Set<TransactionEvent>();
     public DbSet<WebhookMessage> WebhookMessages => Set<WebhookMessage>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -131,6 +133,8 @@ public sealed class PspDbContext(DbContextOptions<PspDbContext> options) : DbCon
 
             e.HasOne<Transaction>().WithMany().HasForeignKey(x => x.TransactionId);
         });
+
+        b.Entity<DataProtectionKey>(e => e.ToTable("data_protection_keys"));
 
         SeedData.Apply(b);
 
