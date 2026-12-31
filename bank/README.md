@@ -21,7 +21,7 @@ The passwords are in `bank/.env` (not in Git). The template is `.env.example`.
 
 The customer signs in, scans the QR code from the payment page and confirms the payment.
 
-1. Install **Expo Go** (SDK 58) on the phone. The phone and the computer must be on the same Wi-Fi network.
+1. Install **Expo Go** (SDK 58) on the phone. The phone and the computer must be on the same Wi-Fi network. On an iPhone, Expo Go and the computer (`npx expo login`) must also be signed in to the same Expo account.
 2. Start the bank API, as above or from Visual Studio.
 3. Register a customer, from the `bank/api/` folder. The account must be in RSD:
 

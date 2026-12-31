@@ -41,6 +41,23 @@ function Invoke-Sql([string]$service, [string]$database, [string]$sql) {
     Assert-Success "SQL in $service"
 }
 
+# The user a system signs in with: it reads, adds and changes rows, but cannot delete them, change tables or manage users.
+# In the append-only tables it cannot change rows either, so the history stays as it was written.
+function New-DatabaseUser([string]$database, [string]$password, [string[]]$appendOnly) {
+    # The first line of the output is the column name.
+    $tables = Invoke-Sql "$database-db" $database 'SHOW TABLES;' | Select-Object -Skip 1 | Where-Object { $_ -notlike '__*' }
+    foreach ($table in $appendOnly) {
+        if ($tables -notcontains $table) { throw "The $database database has no table $table." }
+    }
+
+    $sql = @("CREATE USER 'app'@'%' IDENTIFIED BY '$password';")
+    $sql += foreach ($table in $tables) {
+        $rights = if ($appendOnly -contains $table) { 'SELECT, INSERT' } else { 'SELECT, INSERT, UPDATE' }
+        "GRANT $rights ON $database.$table TO 'app'@'%';"
+    }
+    Invoke-Sql "$database-db" $database ($sql -join "`n")
+}
+
 function Update-Database([string]$system, [string]$connection, [string[]]$arguments) {
     Push-Location (Join-Path $PSScriptRoot "$system\api")
     try {
@@ -61,7 +78,11 @@ function Wait-Healthy([string]$address) {
 }
 
 Write-Host '1/6 Certificates, new secrets and empty databases'
+# Only for the administrator (root): migrations, test data and looking into the databases.
 $settings.DB_PASSWORD = [guid]::NewGuid().ToString('N')
+$settings.PARKING_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+$settings.PSP_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+$settings.BANK_DB_PASSWORD = [guid]::NewGuid().ToString('N')
 $settings.PARKING_JWT_SECRET = New-Key
 $settings.PSP_ENCRYPTION_KEY = New-Key
 $settings.BANK_ENCRYPTION_KEY = New-Key
@@ -77,13 +98,16 @@ Assert-Success 'Building the images'
 docker compose up --detach --wait parking-db psp-db bank-db
 Assert-Success 'Starting the databases'
 
-Write-Host '2/6 Migrations'
+Write-Host '2/6 Migrations and database users'
 $connection = "Server=127.0.0.1;Port={0};Database={1};User=root;Password=$($settings.DB_PASSWORD);"
 Update-Database 'parking' ($connection -f 3407, 'parking') @('--project', 'src/Parking.Api')
 Update-Database 'psp' ($connection -f 3408, 'psp') @('--project', 'src/Psp.Api', '--context', 'PspDbContext')
 Update-Database 'psp' ($connection -f 3408, 'psp') @(
     '--project', 'src/Psp.BankIntegration', '--startup-project', 'src/Psp.Api', '--context', 'BankDbContext')
 Update-Database 'bank' ($connection -f 3409, 'bank') @('--project', 'src/Bank.Api')
+New-DatabaseUser 'parking' $settings.PARKING_DB_PASSWORD @('status_history')
+New-DatabaseUser 'psp' $settings.PSP_DB_PASSWORD @('transaction_events')
+New-DatabaseUser 'bank' $settings.BANK_DB_PASSWORD @()
 
 Write-Host '3/6 Registrations: the PSP and the merchant in the bank, then the merchant in the PSP'
 $psp = Invoke-SystemCommand 'bank-api' @(
