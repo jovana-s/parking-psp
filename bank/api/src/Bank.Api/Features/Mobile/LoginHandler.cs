@@ -1,5 +1,6 @@
 using System.Data;
 using Bank.Api.Common;
+using Bank.Api.Infrastructure.Audit;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
 using Bank.Domain;
@@ -17,7 +18,7 @@ public sealed record LoginResponse(string AccessToken, DateTime ExpiresAt, strin
 
 /// <summary>Signs a customer in to the mobile app. Several wrong passwords in a row lock the sign-in for a while.</summary>
 public sealed class LoginHandler(
-    BankDbContext db, CustomerPasswordHasher hasher, CustomerTokens tokens, TimeProvider clock, ILogger<LoginHandler> logger)
+    BankDbContext db, CustomerPasswordHasher hasher, CustomerTokens tokens, TimeProvider clock, AuditLog auditLog)
 {
     // Always the same error, so that the answer reveals neither whether the customer exists nor whether the sign-in is locked.
     private static readonly Error InvalidCredentials = new(ErrorType.Unauthorized, "invalid_credentials",
@@ -43,37 +44,34 @@ public sealed class LoginHandler(
         var isCorrect = hasher.Verify(password, customer?.PasswordHash);
         if (customer is null)
         {
-            logger.LogWarning("Sign-in refused: unknown username");
-            return InvalidCredentials;
+            // The entered name is not recorded: people sometimes type the password into the wrong field.
+            return await Refuse("customer:unknown", "unknown username");
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
         if (customer.IsLocked(now))
         {
-            logger.LogWarning("Sign-in of customer {CustomerId} refused: locked until {LockedUntil:O}", customer.Id, customer.LockedUntil);
-            return InvalidCredentials;
+            return await Refuse($"customer:{customer.Username}", "sign-in is locked");
         }
-
-        if (isCorrect)
-        {
-            customer.SignInSucceeded();
-        }
-        else
-        {
-            customer.SignInFailed(now);
-        }
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
 
         if (!isCorrect)
         {
-            logger.LogWarning("Sign-in of customer {CustomerId} refused: wrong password, attempt {FailedAttempts}", customer.Id, customer.FailedAttempts);
-            return InvalidCredentials;
+            customer.SignInFailed(now);
+            return await Refuse($"customer:{customer.Username}", $"wrong password, attempt {customer.FailedAttempts}");
         }
 
-        logger.LogInformation("Customer {CustomerId} signed in", customer.Id);
+        customer.SignInSucceeded();
+        await auditLog.Add(AuditAction.CustomerSignIn, $"customer:{customer.Username}", null, succeeded: true, null, ct);
+        await transaction.CommitAsync(ct);
+
         var token = tokens.Issue(customer);
         return new LoginResponse(token.Value, token.ExpiresAt, customer.FullName);
+
+        async Task<Error> Refuse(string actor, string reason)
+        {
+            await auditLog.Add(AuditAction.CustomerSignIn, actor, null, succeeded: false, reason, ct);
+            await transaction.CommitAsync(ct);
+            return InvalidCredentials;
+        }
     }
 }

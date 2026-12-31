@@ -91,12 +91,14 @@ Each system is a separate origin (e.g. `parking.localhost`, `psp.localhost`, `ba
 
 The certificates are signed by a local certificate authority that can sign only names under `localhost`; its key is deleted right after signing.
 
-**Database users.** In the whole system every service signs in to its own database as `app`, with its own password. That user can read, add and change rows, but cannot delete them, change tables or manage users. In `status_history` (Parking) and `transaction_events` (PSP) it can only read and add, so the history cannot be rewritten through the application. `root` is used only by an administrator: migrations, test data and looking into the databases. In development the service user also runs the migrations, so it has all rights on its own database.
+**Database users.** In the whole system every service signs in to its own database as `app`, with its own password. That user can read, add and change rows, but cannot delete them, change tables or manage users. In `status_history` (Parking), `transaction_events` (PSP) and `audit_log` (bank) it can only read and add, so the history cannot be rewritten through the application. `root` is used only by an administrator: migrations, test data and looking into the databases. In development the service user also runs the migrations, so it has all rights on its own database.
 
 **When a PSP instance stops,** nginx notices that it does not accept the connection and gives the request to the other one. A request that was already sent is not repeated, so nothing is done twice: the payment is finished by the status check instead. The stopped instance gets requests again when it returns.
 
 ## Known limitations
 
+- The audit log is in the bank's own database, with a second copy in the log of the container. Whoever has both the database administrator's password and the master key could write a new valid chain, and only the second copy would show it. A real bank sends the log to a separate server at once, reviews it daily and keeps it for at least 12 months.
+- The audit log records the address of nginx, not of the client (see the open question below).
 - Only the PSP runs in two instances. nginx, Parking, the bank and the databases are single points of failure.
 - During development the phone reaches the bank through the Expo server, and that first step inside the local network is HTTP.
 

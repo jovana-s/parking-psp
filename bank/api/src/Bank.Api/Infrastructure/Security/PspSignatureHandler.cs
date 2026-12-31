@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using Bank.Api.Common;
+using Bank.Api.Infrastructure.Audit;
+using Bank.Domain;
 
 namespace Bank.Api.Infrastructure.Security;
 
@@ -16,7 +18,8 @@ public sealed class PspSignatureHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory loggerFactory,
     UrlEncoder encoder,
-    PspSignatureVerifier verifier)
+    PspSignatureVerifier verifier,
+    AuditLog auditLog)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
     public const string SchemeName = "PspSignature";
@@ -37,7 +40,7 @@ public sealed class PspSignatureHandler(
         var body = await ReadBody();
         if (body is null)
         {
-            return Reject("body_too_large", null);
+            return await Reject("body_too_large", null);
         }
 
         var keyId = Request.Headers[RequestSignature.KeyIdHeader].ToString();
@@ -52,7 +55,7 @@ public sealed class PspSignatureHandler(
 
         if (check.Psp is not { } psp)
         {
-            return Reject(check.FailureReason!, keyId);
+            return await Reject(check.FailureReason!, keyId);
         }
 
         var identity = new ClaimsIdentity(
@@ -71,11 +74,12 @@ public sealed class PspSignatureHandler(
             .ToHttpResult()
             .ExecuteAsync(Context);
 
-    private AuthenticateResult Reject(string reason, string? keyId)
+    private async Task<AuthenticateResult> Reject(string reason, string? keyId)
     {
         // Rejected attempts are recorded (requirement 10 of PCI DSS); the secret and the signature never are.
-        Logger.LogWarning("Rejected signed request {Method} {Path}: {Reason} (key {KeyId})",
-            Request.Method, Request.Path, reason, string.IsNullOrEmpty(keyId) ? "-" : keyId);
+        // The key ID is only claimed, not proven. Not cancelled when the caller disconnects, which would hide the attempt.
+        await auditLog.Add(AuditAction.PspRequestRejected, $"psp-key:{(string.IsNullOrEmpty(keyId) ? "none" : keyId)}",
+            $"{Request.Method} {Request.Path}", succeeded: false, reason, CancellationToken.None);
         return AuthenticateResult.Fail(reason);
     }
 

@@ -1,5 +1,6 @@
 using System.Data;
 using Bank.Api.Common;
+using Bank.Api.Infrastructure.Audit;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ public sealed record RefundResponse(Guid RefundId, string Status, DateTime Compl
 /// Gives the whole amount of an approved payment back to the account it was reserved on. Idempotent: a request repeated with
 /// the same key gets the refund that was already made, and a second refund of the same payment is refused.
 /// </summary>
-public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, ILogger<RefundPaymentHandler> logger)
+public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, AuditLog auditLog, ILogger<RefundPaymentHandler> logger)
 {
     public async Task<Result<RefundResponse>> Handle(Guid pspClientId, string? idempotencyKey, RefundPaymentCommand command, CancellationToken ct)
     {
@@ -57,12 +58,12 @@ public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, I
 
         if (transaction.Status != BankTransactionStatus.Approved)
         {
-            return Refuse(transaction, "not_refundable", "Only an approved transaction can be refunded.");
+            return await Refuse("not_refundable", "Only an approved transaction can be refunded.");
         }
 
         if (amount != transaction.Amount || command.Currency != transaction.Currency)
         {
-            return Refuse(transaction, "amount_mismatch", "The amount or currency is not the one of the transaction.");
+            return await Refuse("amount_mismatch", "The amount or currency is not the one of the transaction.");
         }
 
         var hold = await db.Holds.SingleAsync(h => h.BankTransactionId == transaction.Id, ct);
@@ -84,6 +85,15 @@ public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, I
         logger.LogInformation("Bank transaction {TransactionId} was refunded: {Amount} {Currency}, reason {Reason} (refund {RefundId})",
             transaction.Id, refund.Amount, refund.Currency, refund.Reason, refund.Id);
         return ToResponse(refund);
+
+        // A refused refund is not saved, so it does not block a later correct one. Only the audit log remembers it.
+        async Task<Error> Refuse(string code, string message)
+        {
+            var pspId = await db.PspClients.Where(p => p.Id == pspClientId).Select(p => p.PspId).SingleAsync(ct);
+            await auditLog.Add(AuditAction.RefundRefused, $"psp:{pspId}", $"payment:{globalTransactionId}", succeeded: false, code, ct);
+            await dbTransaction.CommitAsync(ct);
+            return new Error(ErrorType.Rejected, code, message);
+        }
     }
 
     /// <summary>One UPDATE, like the reservation in PayByCard: a payment from the same account at the same moment is not lost.</summary>
@@ -96,14 +106,6 @@ public sealed class RefundPaymentHandler(BankDbContext db, TimeProvider clock, I
         {
             throw new InvalidOperationException($"The account of hold {hold.Id} was not found.");
         }
-    }
-
-    // A refused refund is not saved, so it does not block a later correct one.
-    private Error Refuse(BankTransaction transaction, string code, string message)
-    {
-        logger.LogWarning("A refund of bank transaction {TransactionId} with status {Status} was refused: {Code}",
-            transaction.Id, transaction.Status, code);
-        return new Error(ErrorType.Rejected, code, message);
     }
 
     private static RefundResponse ToResponse(Refund refund) => new(refund.Id, "COMPLETED", refund.CompletedAt);

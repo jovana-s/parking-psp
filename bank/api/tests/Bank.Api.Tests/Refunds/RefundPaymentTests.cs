@@ -131,6 +131,8 @@ public sealed class RefundPaymentTests(DatabaseFixture database) : IAsyncLifetim
         await AssertRefused(await Refund(declined, key), HttpStatusCode.UnprocessableEntity, "not_refundable");
         await AssertRefused(await Refund(paid, idempotencyKey: null), HttpStatusCode.BadRequest, "invalid_request");
         Assert.Equal(110m, await Reserved());
+        await using var db = database.CreateContext();
+        Assert.Equal(2, await db.AuditLog.CountAsync(e => e.Action == AuditAction.RefundRefused && !e.Succeeded && e.Target == $"payment:{paid}"));
 
         Assert.Equal(HttpStatusCode.OK, (await Refund(paid, key)).StatusCode);
         await AssertRefused(await Refund(await Pay(), key), HttpStatusCode.Conflict, "idempotency_key_reused");

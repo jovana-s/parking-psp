@@ -437,14 +437,21 @@ erDiagram
         datetime completed_at
     }
     audit_log {
-        bigint id PK
+        bigint id PK "1, 2, 3... without gaps"
         datetime occurred_at
-        string actor
-        string action
-        string entity
-        string details
-        string prev_hash
-        string hash
+        string actor "who"
+        string action "what"
+        string target "to what"
+        bool succeeded
+        string origin "from where"
+        string details "e.g. reason of a refusal"
+        string previous_hash
+        string hash "HMAC of the line and previous_hash"
+    }
+    audit_log_head {
+        int id PK "always 1"
+        bigint last_entry_id
+        string last_hash
     }
 ```
 
@@ -490,4 +497,4 @@ Indexes for background jobs (with `SELECT ... FOR UPDATE SKIP LOCKED`): `transac
 - **Secrets.** All `*_enc` columns are encrypted with AES-GCM, and the encryption keys are kept outside the database. Secrets used for HMAC cannot be stored as a hash, because the original value is needed to verify a signature. Passwords are stored only as hashes.
 - **Key rotation.** A client can have two active keys at the same time (`key_id` tells which one was used), so a key can be replaced without downtime.
 - **Status history and audit log.** `status_history` and `transaction_events` record state transitions in the same database transaction as the change itself. The audit log records access and security events.
-- **Audit log.** Append-only, each record contains the hash of the previous one (`prev_hash`), which reveals later modifications. The hashes are computed by a single background writer, so payments do not wait for each other because of the chain.
+- **Audit log (bank).** Append-only, and the database user of the service cannot change its lines. Each line contains the hash of the previous one, so a line that is changed, removed or inserted later breaks the chain. The hash is an HMAC with a key that is not in the database, so the chain cannot be computed again after a change. `audit_log_head` remembers the last line: it shows lines missing at the end, and its lock makes simultaneous events wait for each other. The log contains access and administration (sign-ins, rejected PSP requests, refused refunds, commands), and payments have their own tables, so payments never wait for this lock.

@@ -47,6 +47,14 @@ $env:BANK = 'https'; npm start
 
 `npm run check` bundles the app without a phone.
 
+## Audit log
+
+Sign-ins, rejected PSP requests, refused refunds and all commands are recorded in the `audit_log` table. This command, from the `bank/api/` folder, checks that nobody changed it:
+
+```powershell
+dotnet run --project src/Bank.Api -- verify-audit-log
+```
+
 ## Tests
 
 From the root folder of the repository (Docker must be running, because the tests start their own temporary MySQL database):

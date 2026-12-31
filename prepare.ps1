@@ -107,7 +107,7 @@ Update-Database 'psp' ($connection -f 3408, 'psp') @(
 Update-Database 'bank' ($connection -f 3409, 'bank') @('--project', 'src/Bank.Api')
 New-DatabaseUser 'parking' $settings.PARKING_DB_PASSWORD @('status_history')
 New-DatabaseUser 'psp' $settings.PSP_DB_PASSWORD @('transaction_events')
-New-DatabaseUser 'bank' $settings.BANK_DB_PASSWORD @()
+New-DatabaseUser 'bank' $settings.BANK_DB_PASSWORD @('audit_log')
 
 Write-Host '3/6 Registrations: the PSP and the merchant in the bank, then the merchant in the PSP'
 $psp = Invoke-SystemCommand 'bank-api' @(

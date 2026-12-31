@@ -55,7 +55,8 @@ Each service has its own MySQL database. The services communicate only through A
 | `qr_payments` | QR payments (IPS content, amount in RSD, payer) |
 | `exchange_rates` | Exchange rate cache (QR payments in RSD, accounts in another currency) |
 | `refunds` | Transaction reversals |
-| `audit_log` | Record of access and events |
+| `audit_log` | Append-only record of access and administration, each line linked to the previous one by a hash |
+| `audit_log_head` | The number and hash of the last line of `audit_log` (a single row) |
 
 ## PCI DSS scope decision
 

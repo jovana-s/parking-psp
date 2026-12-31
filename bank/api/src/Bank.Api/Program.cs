@@ -11,6 +11,7 @@ using Bank.Api.Features.Mobile;
 using Bank.Api.Features.Payments;
 using Bank.Api.Features.Refunds;
 using Bank.Api.Features.Registration;
+using Bank.Api.Infrastructure.Audit;
 using Bank.Api.Infrastructure.ExchangeRates;
 using Bank.Api.Infrastructure.Persistence;
 using Bank.Api.Infrastructure.Security;
@@ -37,6 +38,7 @@ builder.Services
     .ValidateOnStart();
 builder.Services.AddSecretEncryption(builder.Configuration);
 builder.Services.AddCardSecurity(builder.Configuration);
+builder.Services.AddAuditLog();
 builder.Services.AddPspSignatureAuthentication();
 builder.Services.AddCustomerAuthentication(builder.Configuration);
 builder.Services.AddPspCallbacks(builder.Configuration);

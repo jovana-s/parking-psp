@@ -18,6 +18,8 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+    public DbSet<AuditLogHead> AuditLogHeads => Set<AuditLogHead>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -169,6 +171,29 @@ public sealed class BankDbContext(DbContextOptions<BankDbContext> options) : DbC
             e.HasIndex(x => x.IdempotencyKey).IsUnique();
             // At most one refund per payment (also a unique index), so the money can never be given back twice.
             e.HasOne<BankTransaction>().WithOne().HasForeignKey<Refund>(x => x.BankTransactionId);
+        });
+
+        b.Entity<AuditLogEntry>(e =>
+        {
+            e.ToTable("audit_log");
+            // Numbered by the code, without gaps.
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Actor).HasMaxLength(AuditLogEntry.MaxActorLength);
+            e.Property(x => x.Action).HasConversion<UpperSnakeEnumConverter<AuditAction>>().HasMaxLength(30);
+            e.Property(x => x.Target).HasMaxLength(AuditLogEntry.MaxTargetLength);
+            e.Property(x => x.Origin).HasMaxLength(AuditLogEntry.MaxOriginLength);
+            e.Property(x => x.Details).HasMaxLength(AuditLogEntry.MaxDetailsLength);
+            e.Property(x => x.PreviousHash).HasMaxLength(100);
+            e.Property(x => x.Hash).HasMaxLength(100);
+            e.HasIndex(x => x.OccurredAt);
+        });
+
+        b.Entity<AuditLogHead>(e =>
+        {
+            e.ToTable("audit_log_head");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.LastHash).HasMaxLength(100);
+            e.HasData(new AuditLogHead { Id = AuditLogHead.SingleId });
         });
 
         // Deletes are restricted everywhere: payment data is never removed by a cascade.
