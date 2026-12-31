@@ -1,0 +1,141 @@
+# The whole system: Parking, the PSP in two instances and the bank behind nginx, over HTTPS and with their own databases, so
+# the development data is never touched. Started by prepare.ps1, which also creates .env with random secrets.
+name: parking-psp
+
+x-database: &database
+  image: mysql:8.0
+  healthcheck:
+    # Over TCP: the temporary server that runs during the first start accepts only the local socket.
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+    interval: 2s
+    timeout: 5s
+    retries: 60
+
+# Every service has its own certificate and trusts the local CA besides the public ones.
+x-https: &https
+  ASPNETCORE_URLS: https://+:8443
+  Kestrel__Certificates__Default__Path: /certs/own/cert.pem
+  Kestrel__Certificates__Default__KeyPath: /certs/own/key.pem
+  SSL_CERT_FILE: /certs/ca.pem
+  SSL_CERT_DIR: /etc/ssl/certs
+
+x-psp-api: &psp-api
+  image: parking-psp-psp-api
+  depends_on:
+    psp-db:
+      condition: service_healthy
+  environment:
+    <<: *https
+    ConnectionStrings__Default: "Server=psp-db;Database=psp;User=root;Password=${DB_PASSWORD};"
+    PaymentPage__BaseUrl: https://psp.localhost
+    SecretEncryption__Keys__v1: ${PSP_ENCRYPTION_KEY}
+    Bank__BaseUrl: https://bank.localhost
+    Bank__KeyId: ${PSP_BANK_KEY_ID:-}
+    Bank__Secret: ${PSP_BANK_SECRET:-}
+    Bank__CallbackSecret: ${PSP_BANK_CALLBACK_SECRET:-}
+  volumes:
+    - ./nginx/certs/ca.pem:/certs/ca.pem:ro
+    - ./nginx/certs/psp:/certs/own:ro
+
+services:
+  parking-db:
+    <<: *database
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Run prepare.ps1 first}
+      MYSQL_DATABASE: parking
+    ports: ["127.0.0.1:3407:3306"]
+
+  psp-db:
+    <<: *database
+    # Each PSP instance keeps up to 100 connections, and MySQL accepts only 151 by default.
+    command: ["--max-connections=300"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: psp
+    ports: ["127.0.0.1:3408:3306"]
+
+  bank-db:
+    <<: *database
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: bank
+    ports: ["127.0.0.1:3409:3306"]
+
+  parking-api:
+    build:
+      context: ./parking/api
+      dockerfile: src/Parking.Api/Dockerfile
+    depends_on:
+      parking-db:
+        condition: service_healthy
+    environment:
+      <<: *https
+      ConnectionStrings__Default: "Server=parking-db;Database=parking;User=root;Password=${DB_PASSWORD};"
+      Jwt__Secret: ${PARKING_JWT_SECRET}
+      Psp__BaseUrl: https://psp.localhost
+      Psp__KeyId: ${PARKING_PSP_KEY_ID:-}
+      Psp__Secret: ${PARKING_PSP_SECRET:-}
+      Psp__WebhookSecret: ${PARKING_PSP_WEBHOOK_SECRET:-}
+    volumes:
+      - ./nginx/certs/ca.pem:/certs/ca.pem:ro
+      - ./nginx/certs/parking:/certs/own:ro
+
+  parking-ui:
+    build:
+      context: ./parking/ui
+    depends_on: [parking-api]
+
+  psp-api-1:
+    <<: *psp-api
+    build:
+      context: ./psp/api
+      dockerfile: src/Psp.Api/Dockerfile
+
+  # The same image as the first instance.
+  psp-api-2:
+    <<: *psp-api
+
+  bank-api:
+    build:
+      context: ./bank/api
+      dockerfile: src/Bank.Api/Dockerfile
+    depends_on:
+      bank-db:
+        condition: service_healthy
+    environment:
+      <<: *https
+      ConnectionStrings__Default: "Server=bank-db;Database=bank;User=root;Password=${DB_PASSWORD};"
+      PaymentPage__BaseUrl: https://bank.localhost
+      SecretEncryption__Keys__v1: ${BANK_ENCRYPTION_KEY}
+      CardSecurity__PanHashKey: ${BANK_PAN_HASH_KEY}
+      CardSecurity__CvvKey: ${BANK_CVV_KEY}
+      Jwt__Secret: ${BANK_JWT_SECRET}
+    volumes:
+      - ./nginx/certs/ca.pem:/certs/ca.pem:ro
+      - ./nginx/certs/bank:/certs/own:ro
+
+  # The names work the same in a browser (*.localhost is always this computer) and between the containers (aliases).
+  nginx:
+    image: nginx:alpine
+    depends_on: [parking-api, parking-ui, psp-api-1, psp-api-2, bank-api]
+    ports: ["127.0.0.1:443:443"]
+    networks:
+      default:
+        aliases: [parking.localhost, psp.localhost, bank.localhost]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs/ca.pem:/certs/ca.pem:ro
+      # The key of the bank is not here.
+      - ./nginx/certs/parking:/certs/parking:ro
+      - ./nginx/certs/psp:/certs/psp:ro
+
+  # The simulated drivers. The page with the controls and the charts: http://localhost:8089
+  locust:
+    profiles: [loadtest]
+    image: locustio/locust:2.48.0
+    command: ["-f", "/mnt/locustfile.py"]
+    volumes:
+      - ./loadtests/locustfile.py:/mnt/locustfile.py:ro
+      - ./loadtests/data:/mnt/data:ro
+      - ./nginx/certs/ca.pem:/mnt/ca.pem:ro
+    ports: ["127.0.0.1:8089:8089"]

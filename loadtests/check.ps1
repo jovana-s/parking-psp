@@ -3,7 +3,7 @@
 # Usage: .\check.ps1
 
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+Set-Location (Split-Path $PSScriptRoot -Parent)
 
 $password = ((Get-Content '.env' | Where-Object { $_ -like 'DB_PASSWORD=*' }) -split '=', 2)[1]
 $problems = New-Object System.Collections.Generic.List[string]

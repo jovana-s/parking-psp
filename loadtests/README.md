@@ -2,32 +2,19 @@
 
 Simulated drivers buy parking by card at the same time, through all three systems.
 
-The systems run in a separate Compose project (`loadtests`) with their own databases, so the development data is not touched.
+The drivers use the [whole system](../README.md#run-the-whole-system) over HTTPS, with two PSP instances and its own databases, so the development data is not touched.
+
+All commands are run from the root of the repository.
 
 ## Prepare
-
-Docker Desktop, the .NET 10 SDK and `dotnet-ef` are required. From this folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\prepare.ps1 -Drivers 50
 ```
 
-The script always starts from empty databases: **it deletes the data of the previous load test**. It then:
+The script always starts from empty databases: **it deletes the data of the previous run**. For the test it makes the zones charge all day and creates the drivers, each with a vehicle, an account (10,000 RSD) and a card, in `data/drivers.csv`.
 
-1. creates new secrets (`.env`) and starts the databases,
-2. applies the migrations,
-3. registers the PSP and the merchant in the bank, and the merchant in the PSP,
-4. starts the three systems,
-5. makes the zones charge all day, so the test does not depend on the time,
-6. creates the drivers, each with a vehicle, an account (10,000 RSD) and a card, and saves them to `data/drivers.csv`.
-
-`.env` and `data/` are not in Git.
-
-| | API | Database |
-|---|---|---|
-| Parking | http://localhost:5201 | 3407 |
-| PSP | http://localhost:5202 | 3408 |
-| Bank | http://localhost:5203 | 3409 |
+The databases are open to tools on this computer on ports 3407 (Parking), 3408 (PSP) and 3409 (bank).
 
 ## Run
 
@@ -52,7 +39,7 @@ A vehicle can have only one open session, so run `prepare.ps1` again before the 
 When all drivers have finished:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\check.ps1
+powershell -ExecutionPolicy Bypass -File .\loadtests\check.ps1
 ```
 
 The report of Locust shows only the answers. This script compares every payment in the three databases by `GLOBAL_TRANSACTION_ID`: none may be lost, charged twice or have a different amount. It also checks that the reserved money of every account is the sum of its holds, that no payment is left without an outcome, and that every paid order has its session.

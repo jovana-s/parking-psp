@@ -10,6 +10,7 @@ Course project: Electronic Payment Systems, MSc in Software Engineering and Info
 | `parking/` | Parking system (API + UI): zones, vehicles, sessions, extensions, notifications |
 | `psp/` | Payment Service Provider (API with payment pages) |
 | `bank/` | Bank simulator: `api/` (card form page, QR IPS NBS, accounts, reservation of funds) and `mobile/` (customer's mobile app, Expo, QR code scanning) |
+| `docker-compose.yml`, `prepare.ps1` | The whole system over HTTPS, started from zero by one script |
 | `nginx/` | Reverse proxy and HTTPS configuration (certificates are not in Git) |
 | `loadtests/` | Load tests (Locust) |
 | `scripts/` | Helper scripts |
@@ -18,6 +19,36 @@ Course project: Electronic Payment Systems, MSc in Software Engineering and Info
 The three main parts are `parking/`, `psp/` and `bank/`. In each of them the backend is in `api/`, and the client application (where there is one) is in `ui/` or `mobile/`.
 
 `ParkingPsp.sln` in the root opens all .NET projects together.
+
+## Run the whole system
+
+Docker Desktop, the .NET 10 SDK and `dotnet-ef` are required. From this folder:
+
+1. Prepare everything: certificates, secrets, databases, registrations and test users. This takes a few minutes and **deletes the data of the previous run**, but not the development databases.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\prepare.ps1 -Drivers 5
+   ```
+
+2. Once, so that the browser trusts the certificates (Windows asks for a confirmation):
+
+   ```powershell
+   certutil -user -addstore Root nginx\certs\ca.pem
+   ```
+
+   This certificate authority can sign only names under `localhost`, and its key is deleted as soon as the certificates are made.
+
+3. Open https://parking.localhost. The test drivers, their passwords and cards are in `loadtests/data/drivers.csv`, and the script prints the sign-in for the [mobile app](bank/README.md#mobile-app).
+
+| Address | System |
+|---|---|
+| https://parking.localhost | Parking |
+| https://psp.localhost | PSP, two instances |
+| https://bank.localhost | Bank |
+
+`docker compose stop` stops the system and keeps the data, and `docker compose up -d` starts it again. To see the payments survive the loss of a PSP instance, run `docker compose kill psp-api-1`; `docker compose logs -f nginx` shows which instance answers.
+
+For development each system runs on its own, over HTTP: see [parking](parking/README.md), [psp](psp/README.md) and [bank](bank/README.md).
 
 ## Documentation
 

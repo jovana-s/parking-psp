@@ -9,6 +9,7 @@ so logins during the test would slow the purchases down.
 
 import csv
 import re
+import ssl
 import time
 import uuid
 from collections import deque
@@ -17,12 +18,14 @@ from gevent.event import Event
 from locust import FastHttpUser, events, task
 from locust.exception import StopUser
 
-PARKING = "http://parking-api:8080"
+PARKING = "https://parking.localhost/api"
 ZONE = "Z3"
 MINUTES = 60
 # How long a driver waits for the outcome after the payment, and how often the page asks for it.
 OUTCOME_TIMEOUT = 60
 CHECK_EVERY = 1
+
+certificates = ssl.create_default_context(cafile="/mnt/ca.pem")
 
 with open("/mnt/data/drivers.csv", encoding="utf-8-sig", newline="") as file:
     free_drivers = deque(csv.DictReader(file))
@@ -52,6 +55,9 @@ def on_test_start(**_):
 
 class Driver(FastHttpUser):
     host = PARKING
+    # The certificates are checked, like in a browser.
+    insecure = False
+    ssl_context_factory = staticmethod(lambda: certificates)
 
     def on_start(self):
         line = start

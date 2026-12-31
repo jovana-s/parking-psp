@@ -1,5 +1,6 @@
-# Prepares a clean environment for the load test: databases, registrations, and drivers with a vehicle and a card.
-# Everything belongs to the Compose project "loadtests"; the development databases are not touched.
+# Starts the whole system from zero, for a demonstration or a load test: certificates, databases, registrations, and test
+# users. DELETES the data of the previous run. Everything belongs to the Compose project "parking-psp" (docker-compose.yml);
+# the development databases are not touched.
 # Usage: .\prepare.ps1 -Drivers 50
 
 param([ValidateRange(1, 5000)][int]$Drivers = 50)
@@ -7,10 +8,8 @@ param([ValidateRange(1, 5000)][int]$Drivers = 50)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$repository = Split-Path $PSScriptRoot -Parent
 $envFile = Join-Path $PSScriptRoot '.env'
-$dataFolder = Join-Path $PSScriptRoot 'data'
-$parkingUrl = 'http://127.0.0.1:5201'
+$dataFolder = Join-Path $PSScriptRoot 'loadtests\data'
 $settings = [ordered]@{}
 
 # Windows PowerShell does not stop when a program fails, so the exit code is checked here.
@@ -43,7 +42,7 @@ function Invoke-Sql([string]$service, [string]$database, [string]$sql) {
 }
 
 function Update-Database([string]$system, [string]$connection, [string[]]$arguments) {
-    Push-Location (Join-Path $repository "$system\api")
+    Push-Location (Join-Path $PSScriptRoot "$system\api")
     try {
         dotnet ef database update --connection $connection @arguments
         Assert-Success "Migrations of $system"
@@ -51,19 +50,17 @@ function Update-Database([string]$system, [string]$connection, [string[]]$argume
     finally { Pop-Location }
 }
 
-function Wait-Healthy([string]$name, [int]$port) {
+# From the nginx container, which trusts the local CA. Windows may not trust it yet.
+function Wait-Healthy([string]$address) {
     foreach ($attempt in 1..60) {
-        try { Invoke-RestMethod "http://127.0.0.1:$port/health" -TimeoutSec 5 | Out-Null; return }
-        catch { Start-Sleep -Seconds 1 }
+        docker compose exec -T nginx curl --silent --fail --output /dev/null --max-time 5 --cacert /certs/ca.pem "https://$address/health"
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Seconds 1
     }
-    throw "$name did not become healthy."
+    throw "$address did not become healthy."
 }
 
-function Send-Json([string]$path, $body, $session) {
-    Invoke-RestMethod "$parkingUrl$path" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) -WebSession $session
-}
-
-Write-Host '1/6 New secrets and empty databases'
+Write-Host '1/6 Certificates, new secrets and empty databases'
 $settings.DB_PASSWORD = [guid]::NewGuid().ToString('N')
 $settings.PARKING_JWT_SECRET = New-Key
 $settings.PSP_ENCRYPTION_KEY = New-Key
@@ -72,8 +69,9 @@ $settings.BANK_PAN_HASH_KEY = New-Key
 $settings.BANK_CVV_KEY = New-Key
 $settings.BANK_JWT_SECRET = New-Key
 Save-Settings
-docker compose down --volumes
-Assert-Success 'Removing the previous load test environment'
+docker compose --profile loadtest down --volumes
+Assert-Success 'Removing the previous environment'
+if (-not (Test-Path (Join-Path $PSScriptRoot 'nginx\certs\bank\key.pem'))) { & (Join-Path $PSScriptRoot 'nginx\create-certificates.ps1') }
 docker compose build --quiet
 Assert-Success 'Building the images'
 docker compose up --detach --wait parking-db psp-db bank-db
@@ -89,8 +87,8 @@ Update-Database 'bank' ($connection -f 3409, 'bank') @('--project', 'src/Bank.Ap
 
 Write-Host '3/6 Registrations: the PSP and the merchant in the bank, then the merchant in the PSP'
 $psp = Invoke-SystemCommand 'bank-api' @(
-    'register-psp', '--psp-id', 'PSP-001', '--name', 'Load test PSP',
-    '--callback-url', 'http://psp-api:8080/bank/callbacks', '--return-url', 'http://psp-api:8080/payments/return')
+    'register-psp', '--psp-id', 'PSP-001', '--name', 'Test PSP',
+    '--callback-url', 'https://psp.localhost/bank/callbacks', '--return-url', 'https://psp.localhost/payments/return')
 $settings.PSP_BANK_KEY_ID = $psp.key_id
 $settings.PSP_BANK_SECRET = $psp.key_secret
 $settings.PSP_BANK_CALLBACK_SECRET = $psp.callback_secret
@@ -99,35 +97,36 @@ Invoke-SystemCommand 'bank-api' @(
     'register-merchant', '--merchant-id', 'BANK-MERCH-001', '--name', 'Online parking',
     '--psp-id', 'PSP-001', '--currency', 'RSD') | Out-Null
 
-# The simulated drivers do not open the result page, so its address only has to be valid.
-$merchant = Invoke-SystemCommand 'psp-api' @(
+$merchant = Invoke-SystemCommand 'psp-api-1' @(
     'register-merchant', '--merchant-id', 'PARKING-001', '--name', 'Online parking',
-    '--success-url', 'http://parking.test/payments/success', '--failed-url', 'http://parking.test/payments/failed',
-    '--error-url', 'http://parking.test/payments/error', '--webhook-url', 'http://parking-api:8080/psp/webhooks',
-    '--payment-method', 'CARD:bankMerchantId=BANK-MERCH-001')
+    '--success-url', 'https://parking.localhost/payments/success', '--failed-url', 'https://parking.localhost/payments/failed',
+    '--error-url', 'https://parking.localhost/payments/error', '--webhook-url', 'https://parking.localhost/psp/webhooks',
+    '--payment-method', 'CARD:bankMerchantId=BANK-MERCH-001', '--payment-method', 'QR_IPS:bankMerchantId=BANK-MERCH-001')
 $settings.PARKING_PSP_KEY_ID = $merchant.api_key_id
 $settings.PARKING_PSP_SECRET = $merchant.api_key_secret
 $settings.PARKING_PSP_WEBHOOK_SECRET = $merchant.webhook_secret
 Save-Settings
 
 Write-Host '4/6 Starting the systems'
-docker compose up --detach parking-api psp-api bank-api
+docker compose up --detach
 Assert-Success 'Starting the systems'
-Wait-Healthy 'parking-api' 5201
-Wait-Healthy 'psp-api' 5202
-Wait-Healthy 'bank-api' 5203
+Wait-Healthy 'parking.localhost/api'
+Wait-Healthy 'psp.localhost'
+Wait-Healthy 'bank.localhost'
 
-Write-Host '5/6 Zones that charge all day, so the test does not depend on the time'
+Write-Host '5/6 Zones that charge all day, so parking can be bought at any time'
 Invoke-Sql 'parking-db' 'parking' ("UPDATE zone_rules SET billing_start = '00:00:00', billing_end = '23:59:00', billing_days = 127; " +
     "UPDATE tariffs SET time_from = '00:00:00' WHERE time_from = '07:00:00'; " +
     "UPDATE tariffs SET time_to = '23:59:00' WHERE time_to = '21:00:00';")
 
-Write-Host "6/6 $Drivers drivers, each with a vehicle, an account and a card"
+Write-Host "6/6 Test users: $Drivers drivers, each with a vehicle, an account and a card, and a customer of the mobile app"
 # The first driver registers like anyone else. The others are copies with the same password, written straight to the
 # database: hashing a password is slow on purpose, so thousands of registrations would take many minutes.
 $password = 'Load-test-driver-1'
-$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Send-Json '/auth/register' @{ email = 'driver1@example.test'; password = $password; fullName = 'Load Test Driver' } $session | Out-Null
+@{ email = 'driver1@example.test'; password = $password; fullName = 'Load Test Driver' } | ConvertTo-Json |
+    docker compose exec -T nginx curl --silent --show-error --fail --output /dev/null --cacert /certs/ca.pem `
+        --header 'Content-Type: application/json' --data-binary '@-' https://parking.localhost/api/auth/register
+Assert-Success 'Registering the first driver'
 
 $rows = foreach ($number in 1..$Drivers) {
     [pscustomobject]@{ email = "driver$number@example.test"; password = $password; user_id = [guid]::NewGuid(); vehicle_id = [guid]::NewGuid(); plate = 'LT{0:D5}' -f $number }
@@ -156,4 +155,11 @@ $(for ($i = 0; $i -lt $Drivers; $i++) {
     }
 }) | Export-Csv (Join-Path $dataFolder 'drivers.csv') -NoTypeInformation -Encoding UTF8
 
-Write-Host "Ready. Test drivers: $Drivers, in loadtests/data/drivers.csv"
+$customerPassword = 'Mobile-customer-1'
+$account = Invoke-SystemCommand 'bank-api' @('open-account', '--currency', 'RSD', '--balance', '10000')
+Invoke-SystemCommand 'bank-api' @(
+    'register-customer', '--username', 'ana', '--full-name', 'Ana Anic', '--password', $customerPassword,
+    '--account-number', $account.account_number) | Out-Null
+
+Write-Host "Ready: https://parking.localhost"
+Write-Host "Test drivers and their cards: loadtests/data/drivers.csv. Mobile app: ana / $customerPassword"

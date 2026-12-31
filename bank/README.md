@@ -39,6 +39,12 @@ The customer signs in, scans the QR code from the payment page and confirms the 
 
 The phone does not call the bank directly: the Expo server passes the calls on (`metro.config.js`), so the bank stays closed to the network. For a bank at another address set `EXPO_PUBLIC_BANK_URL`.
 
+To use the bank of the [whole system](../README.md#run-the-whole-system) instead, start the app with:
+
+```powershell
+$env:BANK = 'https'; npm start
+```
+
 `npm run check` bundles the app without a phone.
 
 ## Tests
